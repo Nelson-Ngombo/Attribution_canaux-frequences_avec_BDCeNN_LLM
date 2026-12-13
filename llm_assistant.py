@@ -1630,7 +1630,7 @@ def generate_pdf_report(
         from reportlab.lib.units import cm
         from reportlab.lib import colors
         from reportlab.platypus import (
-            SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+            SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
         )
         from reportlab.lib.enums import TA_LEFT, TA_CENTER
     except ImportError:
@@ -1698,6 +1698,10 @@ def generate_pdf_report(
             else f"complete (finish_reason = {(truncation or {}).get('finish_reason') or '-'})",
             style_body)],
     ]
+    # Valeurs en Paragraph : retour à la ligne dans la cellule au lieu d'un débordement
+    header_data = [[label, value if isinstance(value, Paragraph)
+                    else Paragraph(str(value), style_body)]
+                   for label, value in header_data]
     header_table = Table(header_data, colWidths=[4*cm, 12*cm])
     header_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e8eef7")),
@@ -1815,9 +1819,6 @@ def generate_pdf_report(
     # [FIX-REPORT] Tableau recapitulatif du travail de verification.
     # Affiche les nombres extraits, valides et inventes, avec les taux
     # d'exactitude avant et apres correction.
-    story.append(Paragraph("4. Audit numerique du verificateur LLM", style_h1))
-    story.append(Spacer(1, 0.15*cm))
-
     def _fmt_num_list(pairs, max_show=8):
         """Formate une liste de (valeur, representation brute)."""
         if not pairs:
@@ -1851,7 +1852,8 @@ def generate_pdf_report(
             f"{verification_final['accuracy_rate']:.1f}%",
         ],
         [
-            "Quadruplets (scenario, methode, metrique, valeur) verifies",
+            Paragraph("Quadruplets (scenario, methode, metrique, valeur) verifies",
+                      style_body),
             str((verification_struct_initial or {}).get("total_claims", "-")),
             str((verification_struct_final or {}).get("total_claims", "-")),
         ],
@@ -1877,7 +1879,10 @@ def generate_pdf_report(
         ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
         ("ALIGN", (1, 0), (-1, -1), "CENTER"),
     ]))
-    story.append(audit_table)
+    # Titre et tableau solidaires : pas de titre isolé en bas de page
+    story.append(KeepTogether([
+        Paragraph("4. Audit numerique du verificateur LLM", style_h1),
+        Spacer(1, 0.15*cm), audit_table]))
     story.append(Spacer(1, 0.3*cm))
 
     # Detail des valeurs inventees (avant correction)
@@ -1900,7 +1905,6 @@ def generate_pdf_report(
     # Audit sémantique : qualité rédactionnelle, cohérence logique et style,
     # restitué séparément et sans effet sur la certification numérique
     if semantic_final:
-        story.append(Paragraph("4 bis. Audit semantique (non bloquant)", style_h1))
         sem_rows = [["Code", "Controle", "Resultat"]]
         for check in semantic_final["checks"]:
             sem_rows.append([check["code"], Paragraph(check["label"], style_body),
@@ -1916,7 +1920,8 @@ def generate_pdf_report(
             ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ]))
-        story.append(sem_table)
+        story.append(KeepTogether([
+            Paragraph("4 bis. Audit semantique (non bloquant)", style_h1), sem_table]))
         story.append(Spacer(1, 0.4*cm))
 
     # =========================================================================

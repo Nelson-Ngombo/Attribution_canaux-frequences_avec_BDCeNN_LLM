@@ -1,0 +1,53 @@
+# Changelog
+
+Historique des versions du code (`config.CODE_VERSION`), établi à partir de l'historique Git du dépôt.
+Chaque entrée indique les fichiers modifiés et les expériences affectées.
+
+## 1.3.0 (à figer, version de référence du mémoire)
+
+Regroupe tous les changements postérieurs à 1.2.0. À taguer `v1.3.0` une fois le témoin E7 ajouté.
+
+| Changement | Fichiers | Expériences affectées |
+|---|---|---|
+| Sélection des cas E10 dans le dashboard (`E10_CASES`, `case_ids`, statut `NOT_SELECTED`) | `config.py`, `experiments.py`, `dashboard/` | E10 |
+| Claude 5.5 : aucun paramètre d'échantillonnage transmis (temperature, top_p, top_k, seed) | `llm_assistant.py` | E10 |
+| Correction du motif de rubrique `_section_pattern` | `llm_assistant.py` | E10 |
+| Directive ZH-1.4 : recommandation rattachée à une valeur du cas, sinon hypothèse à tester ; tâche E reformulée | `llm_assistant.py` | E10 |
+| Audit SEM-1.3 : contrôle S9 (recommandations de la rubrique E étayées par les données) | `llm_assistant.py` | E10 |
+| Rapport PDF : libellé « taux de conformité aux contrôles », mise en page des tableaux | `llm_assistant.py` | E10 (présentation) |
+| Témoin de variabilité sans bruit pour E7 | `experiments.py` | E7 (à venir) |
+
+Commits : `8bc13de` (21 novembre 2026), `db73ed0` (13 décembre 2026), puis commit du témoin E7.
+
+## 1.2.0 (14 novembre 2026, commit `46461b2`)
+
+| Changement | Fichiers | Expériences affectées |
+|---|---|---|
+| Second fournisseur LLM (API Anthropic) à côté de Gemini, catalogue de modèles | `llm_assistant.py`, `requirements.txt` | E10 |
+| Modèle verrouillé pendant une campagne (`lock_campaign_model`) | `llm_assistant.py`, `experiments.py`, `dashboard/campaign_manager.py` | E10 |
+| Codes d'échec `CREDIT_EXHAUSTED`, arrêt de campagne sur quota ou crédit épuisé | `llm_assistant.py`, `experiments.py` | E10 |
+| Sélecteur de modèle et carte des paramètres LLM | `dashboard/`, `main.py` | aucune (interface) |
+
+Dans `experiments.py`, seules les fonctions de E10 sont modifiées.
+
+## 1.1.0 (16 octobre 2026, commit `36d1d5e` ; dernières corrections le 20 octobre, commit `def4143`)
+
+Version des résultats E1 à E9 du mémoire. Corrections du solveur, des expériences E7, E8 et E9, de la validation des CSV et du vérificateur LLM.
+
+## Portée des changements depuis 1.1.0
+
+Aucun module de calcul n'a changé depuis la période 1.1.0 :
+
+| Module | Dernière modification |
+|---|---|
+| `bdcenn_solver.py` | 18 octobre 2026 (`ada557f`) |
+| `baselines.py` | 16 octobre 2026 (`36d1d5e`) |
+| `metrics.py` | 16 octobre 2026 (`36d1d5e`) |
+| `data_generator.py` | 16 octobre 2026 (`36d1d5e`) |
+| `graph_model.py` | 16 octobre 2026 (`36d1d5e`) |
+| `validate_results.py` | 19 octobre 2026 (`8678fce`) |
+| `verifier.py` | 20 octobre 2026 (`8242dba`) |
+
+Dans `experiments.py`, les modifications postérieures au 20 octobre ne touchent que E10.
+Les résultats E1 à E6, E8 et E9 produits en 1.1.0 sont donc identiques à ceux que produirait 1.3.0.
+E7 est relancée en 1.3.0 (ajout du témoin). E10 est produite intégralement en 1.3.0.
