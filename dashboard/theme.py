@@ -812,6 +812,7 @@ _ICON_PATHS = {
     "check-circle": '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m22 4-10 10.01-3-3"/>',
     "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     "user": '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
     "tag": '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>'
            '<circle cx="7" cy="7" r="1.5"/>',
 }
@@ -828,14 +829,25 @@ def svg_icon(name: str, size: int = 14) -> str:
 
 def render_sidebar_llm_params(params: dict):
     """Carte des paramètres d'inférence du LLM (modèle exact et réglages gelés)."""
-    tiles = [
-        ("thermometer", "Temperature", params["temperature"]),
-        ("sliders", "Top-p", params["top_p"]),
-        ("layers", "Top-k", params["top_k"]),
-        ("file", "Max tokens", params["max_output_tokens"]),
-        ("hash", "Seed", params["seed"]),
-        ("check-circle", "Audit sem.", params.get("semantic_audit_version", "-")),
-    ]
+    if params.get("provider") == "anthropic":
+        # Claude 5.5 : échantillonnage non réglable, les tuiles montrent les réglages effectifs
+        tiles = [
+            ("thermometer", "Temperature", "Défaut API"),
+            ("tag", "Fournisseur", "Anthropic"),
+            ("layers", "Réflexion", "Adaptative"),
+            ("file", "Max tokens", params["max_output_tokens"]),
+            ("clock", "Délai max", f"{params.get('timeout_s', '-')} s"),
+            ("check-circle", "Audit sem.", params.get("semantic_audit_version", "-")),
+        ]
+    else:
+        tiles = [
+            ("thermometer", "Temperature", params["temperature"]),
+            ("sliders", "Top-p", params["top_p"]),
+            ("layers", "Top-k", params["top_k"]),
+            ("file", "Max tokens", params["max_output_tokens"]),
+            ("hash", "Seed", params["seed"]),
+            ("check-circle", "Audit sem.", params.get("semantic_audit_version", "-")),
+        ]
     tiles_html = "".join(
         f'<div class="llm-tile"><div class="llm-tile-head">'
         f'<span class="llm-icon">{svg_icon(icon, 12)}</span>{label}</div>'

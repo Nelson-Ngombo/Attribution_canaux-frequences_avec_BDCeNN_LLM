@@ -92,7 +92,7 @@ LLM_SEED = 2026
 LLM_CAMPAIGN_FIXED_MODEL = True
 LLM_CAMPAIGN_MODEL = GOOGLE_MODEL_PREFERRED
 # Version de la directive, archivée hors prompt pour ne pas polluer la whitelist
-ZERO_HALLUCINATION_DIRECTIVE_VERSION = "ZH-1.3"
+ZERO_HALLUCINATION_DIRECTIVE_VERSION = "ZH-1.4"
 # Typologie des échecs d'appel, reportée telle quelle dans le CSV E10
 LLM_ERROR_CODES = ("QUOTA_DAILY", "CREDIT_EXHAUSTED", "RATE_LIMIT", "UNAVAILABLE",
                    "TIMEOUT", "EMPTY_RESPONSE", "TRUNCATED", "OTHER")
@@ -399,6 +399,8 @@ def get_llm_inference_params() -> dict:
         "top_p": "N/A" if is_anthropic else LLM_TOP_P,
         "top_k": "N/A" if is_anthropic else LLM_TOP_K,
         "max_output_tokens": LLM_MAX_OUTPUT_TOKENS,
+        # Délai maximal d'un appel, affiché dans la carte du modèle
+        "timeout_s": LLM_TIMEOUT_SECONDS,
         "seed": "N/A" if is_anthropic else LLM_SEED,
         "directive_version": ZERO_HALLUCINATION_DIRECTIVE_VERSION,
         "semantic_audit_version": SEMANTIC_AUDIT_VERSION,
@@ -506,6 +508,10 @@ RÈGLES DE CONDUITE MATHEMATIQUE :
   ("il convient de", "il est important de noter", "en conclusion").
 - Rapporte uniquement les resultats obtenus : ne t'attribue aucune note, aucun
   score de confiance et aucune auto-evaluation de ton analyse.
+- Toute recommandation cite, dans la meme phrase, la valeur du bloc de donnees qui
+  la motive. Si les donnees du cas ne la soutiennent pas, presente-la au conditionnel
+  comme une hypothese a tester ("pourrait", "resterait a verifier"), jamais comme
+  une prescription.
 
 === FORMAT DE SORTIE (OBLIGATOIRE) ===
 - Exactement cinq rubriques, dans l'ordre A), B), C), D), E), chacune commencant
@@ -703,8 +709,10 @@ D) Evalue les contraintes topologiques du reseau geres par le solveur. Identifie
    les plus saturees de voisinages et discute de la capacite du BD-CeNN a resoudre les
    liens conflictuels de forte valeur (poids W_ij = 4).
 
-E) Formule des recommandations pour eviter les pieges des minima locaux (modification stochastique,
-   augmentation des restarts).
+E) Indique si les donnees de ce cas justifient une action contre les minima locaux.
+   Si le cout final J(x*) est nul, ecris qu'aucune action n'est justifiee par ce cas ; une piste
+   (perturbation stochastique, restarts supplementaires) n'est alors qu'une hypothese a tester.
+   Sinon, rattache chaque recommandation a la valeur du cas qui la motive.
 """
     return prompt.strip()
 
@@ -1333,7 +1341,7 @@ def numeric_certification(verification: dict, structured: dict = None,
 # -----------------------------------------------------------------------------
 # C-ter. AUDIT SÉMANTIQUE (séparé de l'audit numérique)
 # -----------------------------------------------------------------------------
-SEMANTIC_AUDIT_VERSION = "SEM-1.2"
+SEMANTIC_AUDIT_VERSION = "SEM-1.3"
 
 _SECTION_LETTERS = ("A", "B", "C", "D", "E")
 _NUMBERED_LIST = re.compile(r"(?m)^\s*\d+[.)]\s")
@@ -1362,7 +1370,7 @@ _SELF_ASSESSMENT = re.compile(
 
 
 def _section_pattern(letter: str):
-    return re.compile(rf"(?m)^[\s#>*_-]*{letter})")
+    return re.compile(rf"(?m)^[\s#>*_-]*{letter}\)")
 
 
 def _section_text(text: str, letter: str) -> str:
@@ -1417,6 +1425,36 @@ def _unhedged_guarantees(text: str) -> list:
             text[match.end():match.end() + 8]
         if not _NEGATION.search(context) and "sans" not in context.lower():
             hits.append(match.group(1))
+    return hits
+
+
+# Prescription affirmée en rubrique E ; une forme conditionnelle reste une hypothèse
+_PRESCRIPTION = re.compile(
+    r"\b(recommand\w+|pr[ée]conis\w+|conseill\w+|il\s+faut|il\s+est\s+n[ée]cessaire"
+    r"|s['’]impose(?:nt)?|doi(?:t|vent)\s+[êe]tre)", re.IGNORECASE)
+_HYPOTHESIS = re.compile(
+    r"\b(pourrai(?:t|ent)|permettrai(?:t|ent)|serai(?:t|ent)|resterai(?:t|ent)"
+    r"|hypoth[èe]ses?|[àa]\s+tester|[àa]\s+v[ée]rifier|[ée]ventuel\w*)", re.IGNORECASE)
+
+
+def _unsupported_recommendations(section_e: str, cost_final) -> list:
+    """
+    Prescriptions non étayées : coût final nul (aucune marge d'amélioration)
+    ou aucune valeur du cas citée dans la phrase. Les formes niées ou
+    hypothétiques sont admises.
+    """
+    hits = []
+    optimum_reached = cost_final is not None and float(cost_final) == 0.0
+    for sentence in _SENTENCE_BREAK.split(section_e):
+        match = _PRESCRIPTION.search(sentence)
+        if not match or _HYPOTHESIS.search(sentence):
+            continue
+        if _NEGATION.search(sentence[max(0, match.start() - 25):match.start()]):
+            continue
+        if optimum_reached:
+            hits.append(f"{match.group(1)} (J(x*) nul)")
+        elif not NUMBER_REGEX.search(sentence):
+            hits.append(f"{match.group(1)} (sans valeur du cas)")
     return hits
 
 
@@ -1486,6 +1524,16 @@ def semantic_audit(text: str, case_data: dict, truncated: bool = False) -> dict:
     self_rating = _SELF_ASSESSMENT.search(text)
     record("S8", "Aucune note ni auto-évaluation du modèle",
            self_rating is None, self_rating.group(0) if self_rating else "")
+
+    # Traçabilité : une prescription doit être soutenue par les données du cas
+    label_s9 = "Recommandations de la rubrique E étayées par les données du cas"
+    section_e = _section_text(text, "E")
+    if truncated or not section_e:
+        record("S9", label_s9, False,
+               "rapport tronque" if truncated else "rubrique E absente", evaluable=False)
+    else:
+        unsupported = _unsupported_recommendations(section_e, metrics.get("cost_final"))
+        record("S9", label_s9, not unsupported, ", ".join(unsupported))
 
     evaluated = [c for c in checks if c["evaluable"]]
     passed = sum(c["passed"] for c in evaluated)
@@ -1681,8 +1729,9 @@ def generate_pdf_report(
     story.append(Paragraph(badge, style_body))
     if semantic_final:
         story.append(Paragraph(
-            f'<b>AUDIT SEMANTIQUE : {semantic_final["status"]}</b> - score '
-            f'{semantic_final["score"]:.1f}% ({semantic_final["version"]}, non bloquant'
+            f'<b>AUDIT SEMANTIQUE : {semantic_final["status"]}</b> - taux de conformite '
+            f'aux controles {semantic_final["version"]} : {semantic_final["score"]:.1f}% '
+            f'(non bloquant, ne mesure pas la verite scientifique'
             + (f', {semantic_final["n_not_evaluable"]} controle(s) non evaluable(s)'
                if semantic_final.get("n_not_evaluable") else "") + ').',
             style_body))
