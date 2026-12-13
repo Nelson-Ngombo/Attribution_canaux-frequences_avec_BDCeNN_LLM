@@ -1009,7 +1009,8 @@ def ask_llm(prompt: str, timeout: int = 180, max_retries: int = 8,
 # C. INDEPENDENT NUMERICAL VERIFIER
 # -----------------------------------------------------------------------------
 
-NUMBER_REGEX = re.compile(r"-?\d+(?:[.,]\d+)?")
+# Signe moins refusé après un chiffre ou une lettre : « lien 0-5 » désigne deux cellules
+NUMBER_REGEX = re.compile(r"(?:(?<![\w)])-)?\d+(?:[.,]\d+)?")
 
 
 def extract_numbers(text: str) -> list:

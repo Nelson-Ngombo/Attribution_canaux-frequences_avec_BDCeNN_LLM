@@ -10,7 +10,8 @@ import numpy as np
 
 from data_structures.audit_report import AuditReport, AuditVerification
 
-NUMBER_REGEX = re.compile(r"-?\d+(?:[.,]\d+)?")
+# Signe moins refusé après un chiffre ou une lettre : « lien 0-5 » désigne deux cellules
+NUMBER_REGEX = re.compile(r"(?:(?<![\w)])-)?\d+(?:[.,]\d+)?")
 
 # -----------------------------------------------------------------------------
 # Revendications structurées (méthode, métrique, valeur) et attributions de canaux
