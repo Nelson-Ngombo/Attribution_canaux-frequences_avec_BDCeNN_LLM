@@ -78,6 +78,36 @@ def _resolve_method(text, match, sentence_start, window_start, sentence_end):
     return _CANONICAL_METHOD[subjects.pop()] if len(subjects) == 1 else None
 
 
+def _distribute_enumerations(text: str, claims: list) -> None:
+    """
+    « Random et Greedy présentent (C_CCI = 3 et C_CCI = 2) » : n valeurs
+    consécutives d'une même métrique, précédées d'exactement n méthodes,
+    sont attribuées dans l'ordre de l'énumération.
+    """
+    index = 0
+    while index < len(claims):
+        run = [claims[index]]
+        while index + len(run) < len(claims):
+            following = claims[index + len(run)]
+            if (following["sentence"] != run[0]["sentence"]
+                    or following["metric"] != run[0]["metric"]
+                    or _METHOD_TOKEN.search(text, run[-1]["end"], following["start"])):
+                break
+            run.append(following)
+        if len(run) >= 2:
+            previous = claims[index - 1] if index else None
+            lead_start = (previous["end"] if previous
+                          and previous["sentence"] == run[0]["sentence"]
+                          else run[0]["sentence"])
+            methods = list(dict.fromkeys(
+                _CANONICAL_METHOD[m.lower()]
+                for m in _METHOD_TOKEN.findall(text[lead_start:run[0]["start"]])))
+            if len(methods) == len(run):
+                for claim, method in zip(run, methods):
+                    claim["method"] = method
+        index += len(run)
+
+
 def extract_metric_claims(text: str) -> list:
     """Revendications (méthode, métrique, valeur) ; sans méthode identifiable, rien n'est retenu."""
     claims = []
@@ -89,8 +119,6 @@ def extract_metric_claims(text: str) -> list:
                         if previous_sentence == sentence_start else sentence_start)
         method = _resolve_method(text, match, sentence_start, window_start, sentence_end)
         previous_end, previous_sentence = match.end(), sentence_start
-        if method is None:
-            continue
         metric = next(name for name in _METRIC_PATTERNS if match.group(name))
         claims.append({
             "method": method,
@@ -98,8 +126,11 @@ def extract_metric_claims(text: str) -> list:
             "value": float(match.group("value").replace(",", ".")),
             "raw": match.group(0),
             "start": match.start(),
+            "end": match.end(),
+            "sentence": sentence_start,
         })
-    return claims
+    _distribute_enumerations(text, claims)
+    return [claim for claim in claims if claim["method"] is not None]
 
 
 _CELL_MENTION = re.compile(r"(?<!\w)cellule\s+(\d+)(?!\d)", re.IGNORECASE)
@@ -147,6 +178,11 @@ def check_channel_claims(text: str, allocations: dict, scenario: str = "") -> li
             _CANONICAL_METHOD[m.lower()]
             for m in _METHOD_TOKEN.findall(text[sentence_start:sentence_end])))
         candidates = named or ["BD-CeNN"]
+        # Sujet implicite : sans méthode avant l'attribution, le BD-CeNN reste candidat
+        claim_start = min(cell_match.start(), channel_match.start())
+        if ("BD-CeNN" not in candidates
+                and not _METHOD_TOKEN.search(text, sentence_start, claim_start)):
+            candidates = candidates + ["BD-CeNN"]
         matched = [m for m in candidates
                    if cell < len(allocations.get(m, []))
                    and int(allocations[m][cell]) == channel]

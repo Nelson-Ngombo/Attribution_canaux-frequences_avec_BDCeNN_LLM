@@ -88,6 +88,15 @@ LLM_TOP_P = 1.0
 LLM_TOP_K = 1
 LLM_MAX_OUTPUT_TOKENS = 8000
 LLM_SEED = 2026
+# Réflexion préalable coupée : ses jetons, décomptés de max_tokens, tronquaient le
+# rapport. Sonnet 5.5 refuse "disabled" (erreur 400), son minimum est "between_tools".
+ANTHROPIC_THINKING_DEFAULT = {"type": "disabled"}
+ANTHROPIC_THINKING_CONFIG = {"claude-sonnet-5-5": {"type": "between_tools"}}
+# Premier appel : réflexion adaptative (le modèle décide), effort bas, budget élargi.
+# Réponse tronquée : un seul nouvel essai avec le réglage réduit ci-dessus.
+ANTHROPIC_EFFORT = "low"
+ANTHROPIC_MAX_OUTPUT_TOKENS = 16000
+ANTHROPIC_TIMEOUT_SECONDS = 120
 # Dashboard et E10 interrogent le même modèle unique, sans rotation
 LLM_CAMPAIGN_FIXED_MODEL = True
 LLM_CAMPAIGN_MODEL = GOOGLE_MODEL_PREFERRED
@@ -398,10 +407,14 @@ def get_llm_inference_params() -> dict:
         "temperature": "N/A" if is_anthropic else LLM_TEMPERATURE,
         "top_p": "N/A" if is_anthropic else LLM_TOP_P,
         "top_k": "N/A" if is_anthropic else LLM_TOP_K,
-        "max_output_tokens": LLM_MAX_OUTPUT_TOKENS,
+        "max_output_tokens": (ANTHROPIC_MAX_OUTPUT_TOKENS if is_anthropic
+                              else LLM_MAX_OUTPUT_TOKENS),
         # Délai maximal d'un appel, affiché dans la carte du modèle
-        "timeout_s": LLM_TIMEOUT_SECONDS,
+        "timeout_s": ANTHROPIC_TIMEOUT_SECONDS if is_anthropic else LLM_TIMEOUT_SECONDS,
         "seed": "N/A" if is_anthropic else LLM_SEED,
+        # Réglage de réflexion réellement transmis, archivé avec le rapport
+        "thinking": ((_state.get("last_thinking") or "adaptive") if is_anthropic
+                     else "defaut API"),
         "directive_version": ZERO_HALLUCINATION_DIRECTIVE_VERSION,
         "semantic_audit_version": SEMANTIC_AUDIT_VERSION,
     }
@@ -724,7 +737,8 @@ E) Indique si les donnees de ce cas justifient une action contre les minima loca
 # -----------------------------------------------------------------------------
 
 def _call_with_timeout(model_to_try: str, prompt: str,
-                       max_tokens: int, timeout_seconds: float):
+                       max_tokens: int, timeout_seconds: float,
+                       reduced_thinking: bool = False):
     provider = get_model_provider(model_to_try)
     client, init_error = _init_provider_client(provider)
     if client is None:
@@ -743,10 +757,19 @@ def _call_with_timeout(model_to_try: str, prompt: str,
             if provider == "anthropic":
                 # Claude 5.5 : temperature, top_p et top_k sont refusés (erreur 400),
                 # l'échantillonnage reste celui fixé par l'API
+                if reduced_thinking:
+                    thinking_args = {"thinking": ANTHROPIC_THINKING_CONFIG.get(
+                        model_to_try, ANTHROPIC_THINKING_DEFAULT)}
+                else:
+                    # extra_body : champ transmis quelle que soit la version du SDK
+                    thinking_args = {
+                        "thinking": {"type": "adaptive"},
+                        "extra_body": {"output_config": {"effort": ANTHROPIC_EFFORT}}}
                 result["response"] = client.messages.create(
                     model=model_to_try,
                     max_tokens=max_tokens,
                     messages=[{"role": "user", "content": prompt}],
+                    **thinking_args,
                 )
                 return
             resp = client.models.generate_content(
@@ -925,8 +948,8 @@ def ask_llm_detailed(prompt: str, timeout: int = 180, max_retries: int = 8,
     if not allow_fallback:
         # Modèle unique imposé (campagne E10) : aucune substitution silencieuse
         candidates = [_get_active_model_internal() or LLM_CAMPAIGN_MODEL]
-
     tried_models = set()
+    reduced_thinking = False
     last_code, last_error = "OTHER", None
     empty_response_count = 0
 
@@ -934,9 +957,14 @@ def ask_llm_detailed(prompt: str, timeout: int = 180, max_retries: int = 8,
         model_to_try = next((c for c in candidates if c not in tried_models), candidates[0])
         result["model"] = model_to_try.replace("models/", "")
 
+        is_anthropic = get_model_provider(model_to_try) == "anthropic"
         response, error_type, error_msg = _call_with_timeout(
             model_to_try=model_to_try, prompt=prompt,
-            max_tokens=LLM_MAX_OUTPUT_TOKENS, timeout_seconds=LLM_TIMEOUT_SECONDS,
+            max_tokens=(ANTHROPIC_MAX_OUTPUT_TOKENS if is_anthropic
+                        else LLM_MAX_OUTPUT_TOKENS),
+            timeout_seconds=(ANTHROPIC_TIMEOUT_SECONDS if is_anthropic
+                             else LLM_TIMEOUT_SECONDS),
+            reduced_thinking=reduced_thinking,
         )
 
         if error_type in ("TIMEOUT", "SDK_ERROR"):
@@ -970,9 +998,17 @@ def ask_llm_detailed(prompt: str, timeout: int = 180, max_retries: int = 8,
 
         finish_reason = _extract_finish_reason(response)
         result["finish_reason"] = finish_reason
+        # Budget épuisé par la réflexion : un seul nouvel essai, réflexion réduite
+        if finish_reason == "MAX_TOKENS" and is_anthropic and not reduced_thinking:
+            reduced_thinking = True
+            continue
         extracted = _extract_text_from_response(response)
         if extracted:
             with _state_lock:
+                # Mode de réflexion de l'appel abouti, repris dans le PDF
+                _state["last_thinking"] = (
+                    "adaptive" if not reduced_thinking else ANTHROPIC_THINKING_CONFIG.get(
+                        model_to_try, ANTHROPIC_THINKING_DEFAULT)["type"])
                 # Un appel lancé avant un changement de modèle ne doit pas figurer comme modèle répondant
                 if model_to_try == (_state["active_model"] or ""):
                     _state["last_successful_model"] = model_to_try
@@ -1726,7 +1762,8 @@ def generate_pdf_report(
         ["Modele", model_name or "Non specifie"],
         ["Inference", f"temperature = {llm_params['temperature']}, top_p = {llm_params['top_p']}, "
                       f"top_k = {llm_params['top_k']}, max_output_tokens = "
-                      f"{llm_params['max_output_tokens']}, seed = {llm_params['seed']}"],
+                      f"{llm_params['max_output_tokens']}, seed = {llm_params['seed']}, "
+                      f"reflexion = {llm_params['thinking']}"],
         ["Directive", f"Zero-Hallucination {llm_params['directive_version']}, "
                       f"audit semantique {llm_params['semantic_audit_version']}"],
         ["Date", datetime.now().strftime("%Y-%m-%d %H:%M:%S")],

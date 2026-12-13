@@ -834,7 +834,8 @@ def render_sidebar_llm_params(params: dict):
         tiles = [
             ("thermometer", "Temperature", "Défaut API"),
             ("tag", "Fournisseur", "Anthropic"),
-            ("layers", "Réflexion", "Adaptative"),
+            ("layers", "Réflexion", {"disabled": "Désactivée", "between_tools": "Minimale"}
+             .get(params.get("thinking"), "Adaptative")),
             ("file", "Max tokens", params["max_output_tokens"]),
             ("clock", "Délai max", f"{params.get('timeout_s', '-')} s"),
             ("check-circle", "Audit sem.", params.get("semantic_audit_version", "-")),
