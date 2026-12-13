@@ -512,6 +512,8 @@ RÈGLES DE CONDUITE MATHEMATIQUE :
   la motive. Si les donnees du cas ne la soutiennent pas, presente-la au conditionnel
   comme une hypothese a tester ("pourrait", "resterait a verifier"), jamais comme
   une prescription.
+- Ne qualifie la solution du BD-CeNN de superieure ou de meilleure qu'en nommant,
+  dans la meme phrase, les baselines dont le cout est strictement plus eleve.
 
 === FORMAT DE SORTIE (OBLIGATOIRE) ===
 - Exactement cinq rubriques, dans l'ordre A), B), C), D), E), chacune commencant
@@ -1428,6 +1430,28 @@ def _unhedged_guarantees(text: str) -> list:
     return hits
 
 
+# Suite de six entiers ou plus : vecteur d'affectation ou liste de cellules recopiés
+_COPIED_SEQUENCE = re.compile(r"(?<![\d.,])\d+(?:\s*,\s*\d+(?![.\d])){5,}")
+# Supériorité de qualité affirmée sans nommer les baselines réellement dépassées
+_QUALITY_SUPERIORITY = re.compile(
+    r"(?:qualit[ée]|solution|performance)s?[^.\n;]{0,40}?\b(?:sup[ée]rieure?s?|meilleure?s?)\b"
+    r"|\bmeilleure?s?\s+(?:qualit[ée]|solution|performance|co[ûu]t)", re.IGNORECASE)
+_BASELINE_TOKEN = re.compile(r"\b(?:Random|Greedy|DSATUR)\b", re.IGNORECASE)
+
+
+def _generic_superiority(text: str) -> list:
+    """Supériorité de qualité sans baseline nommée dans la phrase ; formes niées admises."""
+    hits = []
+    for sentence in _SENTENCE_BREAK.split(text):
+        match = _QUALITY_SUPERIORITY.search(sentence)
+        if not match or _BASELINE_TOKEN.search(sentence):
+            continue
+        if _NEGATION.search(sentence[max(0, match.start() - 25):match.end()]):
+            continue
+        hits.append(match.group(0))
+    return hits
+
+
 # Prescription affirmée en rubrique E ; une forme conditionnelle reste une hypothèse
 _PRESCRIPTION = re.compile(
     r"\b(recommand\w+|pr[ée]conis\w+|conseill\w+|il\s+faut|il\s+est\s+n[ée]cessaire"
@@ -1534,6 +1558,20 @@ def semantic_audit(text: str, case_data: dict, truncated: bool = False) -> dict:
     else:
         unsupported = _unsupported_recommendations(section_e, metrics.get("cost_final"))
         record("S9", label_s9, not unsupported, ", ".join(unsupported))
+
+    # Directive de format : ni vecteur d'affectation ni liste de plus de cinq cellules
+    copied = [m.group(0) for m in _COPIED_SEQUENCE.finditer(text)]
+    record("S10", "Aucun vecteur d'affectation ni liste de cellules recopié",
+           not copied, f"{len(copied)} suite(s) recopiee(s)" if copied else "")
+
+    # Baseline de coût égal : une supériorité sans baseline nommée est trompeuse
+    tied = [n for n, b in baselines.items()
+            if bd_cost is not None and b.get("cost") is not None
+            and abs(float(b["cost"]) - float(bd_cost)) < 1e-9]
+    if tied:
+        generic = _generic_superiority(text)
+        record("S11", "Aucune supériorité générique face à une baseline de coût égal",
+               not generic, ", ".join(generic))
 
     evaluated = [c for c in checks if c["evaluable"]]
     passed = sum(c["passed"] for c in evaluated)
@@ -1708,6 +1746,7 @@ def generate_pdf_report(
         ("BOX", (0, 0), (-1, -1), 0.5, colors.grey),
         ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
         ("FONTSIZE", (0, 0), (-1, -1), 9.5),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
     story.append(header_table)
     story.append(Spacer(1, 0.4*cm))

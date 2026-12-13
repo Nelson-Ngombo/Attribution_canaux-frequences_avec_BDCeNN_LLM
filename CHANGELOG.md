@@ -13,7 +13,7 @@ Regroupe tous les changements postérieurs à 1.2.0. À taguer `v1.3.0` une fois
 | Claude 5.5 : aucun paramètre d'échantillonnage transmis (temperature, top_p, top_k, seed) | `llm_assistant.py` | E10 |
 | Correction du motif de rubrique `_section_pattern` | `llm_assistant.py` | E10 |
 | Directive ZH-1.4 : recommandation rattachée à une valeur du cas, sinon hypothèse à tester ; tâche E reformulée | `llm_assistant.py` | E10 |
-| Audit SEM-1.3 : contrôle S9 (recommandations de la rubrique E étayées par les données) | `llm_assistant.py` | E10 |
+| Audit SEM-1.3 : contrôles S9 (recommandations étayées), S10 (aucun vecteur recopié), S11 (aucune supériorité générique face à une baseline de coût égal) | `llm_assistant.py` | E10 |
 | Rapport PDF : libellé « taux de conformité aux contrôles », mise en page des tableaux | `llm_assistant.py` | E10 (présentation) |
 | Témoin de variabilité sans bruit pour E7 | `experiments.py` | E7 (à venir) |
 
