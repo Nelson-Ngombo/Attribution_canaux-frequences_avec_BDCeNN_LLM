@@ -1827,6 +1827,7 @@ def run_experiment_E7(verbose=False):
                 "cost_noisy_on_w_noisy": cost_control,
                 "cost_relatif": ((cost_control - ref_cost[seed]) / ref_cost[seed] * 100
                                  if ref_cost[seed] > 0 else np.nan),
+                "cost_abs_diff": cost_control - ref_cost[seed],
                 "change_rate": _invariant_change_rate(ref_x[seed], x_control, K, model_name),
                 "change_rate_raw": np.sum(x_control != ref_x[seed]) / N * 100,
                 "perturbed_edges": 0,
@@ -1880,6 +1881,8 @@ def run_experiment_E7(verbose=False):
                     "cost_noisy": cost_noisy,
                     "cost_noisy_on_w_noisy": cost_noisy_on_w_noisy,
                     "cost_relatif": cost_relatif,
+                    # Écart absolu, toujours défini : base des tests appariés
+                    "cost_abs_diff": cost_noisy - ref_cost[seed],
                     "change_rate": change_rate,
                     "change_rate_raw": change_rate_raw,
                     # Preuve que le bruit agit réellement sur W
@@ -1901,6 +1904,7 @@ def run_experiment_E7(verbose=False):
         # moyenne -> ecart-type -> mediane -> minimum -> maximum
         summary = df_raw.groupby("noise_level").agg({
             "cost_relatif": ["mean", "std", "median", "min", "max"],
+            "cost_abs_diff": ["mean", "std", "median", "min", "max"],
             "change_rate": ["mean", "std", "median", "min", "max"],
             "change_rate_raw": ["mean", "std", "median", "min", "max"],
             "cost_ref": ["mean", "median", "min", "max"]
@@ -1908,6 +1912,9 @@ def run_experiment_E7(verbose=False):
         summary.columns = ['noise_level',
                            'cost_rel_mean', 'cost_rel_std', 'cost_rel_median',
                            'cost_rel_min', 'cost_rel_max',
+                           # cost_abs_* : J(x, W_ref) - J(x_ref, W_ref), en unités de coût
+                           'cost_abs_mean', 'cost_abs_std', 'cost_abs_median',
+                           'cost_abs_min', 'cost_abs_max',
                            # change_* : taux invariant par renommage des canaux
                            'change_mean', 'change_std', 'change_median',
                            'change_min', 'change_max',
@@ -1917,9 +1924,10 @@ def run_experiment_E7(verbose=False):
                            # J(x_ref, W_ref) : dénominateur du coût relatif
                            'cost_ref_mean', 'cost_ref_median',
                            'cost_ref_min', 'cost_ref_max']
-        # Pourcentages au dixième ; J_ref au centième (poids M de 0,25 en CCI+ACI)
+        # Pourcentages au dixième ; coûts au centième (poids M de 0,25 en CCI+ACI)
         for col in summary.columns[1:]:
-            summary[col] = summary[col].round(2 if col.startswith("cost_ref_") else 1)
+            summary[col] = summary[col].round(
+                2 if col.startswith(("cost_ref_", "cost_abs_")) else 1)
         # Delta_Bruit non défini (J_ref = 0) : décompte explicite, exclu des moyennes
         summary["n_delta_undefined"] = (
             df_raw.groupby("noise_level")["cost_relatif"]
