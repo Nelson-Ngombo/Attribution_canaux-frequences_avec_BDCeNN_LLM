@@ -23,6 +23,7 @@ Chaque entrée indique les fichiers modifiés et les expériences affectées.
 | Audit SEM-1.3 : contrôles S12 (compteur fourni déclaré absent) et S13 (sens des comparaisons chiffrées) | `llm_assistant.py` | E10 |
 | Vérificateur : une méthode suivie de sa propre valeur (« DSATUR (12) ») n'est plus prise pour le sujet de la revendication suivante | `verifier.py` | E10 |
 | E7 : écart absolu ΔJ = J(x, W_ref) − J(x_ref, W_ref) dans les CSV brut et résumé, défini même si J_ref = 0 | `experiments.py` | E7 |
+| E1 : référence exacte sur les 30 topologies de S1 (énumération des 6561 allocations), écart de chaque méthode à l'optimum J*, figure (a)/(b), graphe d'une allocation optimale et table de validation | `experiments.py`, `validate_results.py`, `dashboard/experiment_wrappers.py` | E1 |
 Commits : `8bc13de` (21 novembre 2026), `db73ed0` (13 décembre 2026), puis commit du témoin E7.
 
 ## 1.2.0 (14 novembre 2026, commit `46461b2`)

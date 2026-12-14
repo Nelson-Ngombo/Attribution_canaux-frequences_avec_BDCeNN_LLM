@@ -388,6 +388,176 @@ def _validate_if_available(experiment_id: str, modes: list = None):
 # ============================================================================
 # E1 - VISUAL VALIDATION
 # ============================================================================
+# ============================================================================
+# E1 (complément) - RÉFÉRENCE EXACTE SUR S1 (recommandation P2)
+# ============================================================================
+# Tolérance d'égalité des coûts : poids entiers, pénalités M multiples de 0,25
+EXACT_COST_TOLERANCE = 1e-9
+EXACT_METHOD_ORDER = ("Random", "Greedy", "DSATUR", "BD-CeNN")
+EXACT_METHOD_COLORS = {"Random": "royalblue", "Greedy": "forestgreen",
+                       "DSATUR": "darkorange", "BD-CeNN": "firebrick"}
+
+
+def _exhaustive_optimum(W, K, M=None):
+    """
+    Énumération des K^N allocations, coût vectorisé sur les arêtes. Renvoie J*,
+    le nombre d'allocations optimales, la première dans l'ordre lexicographique
+    et le nombre d'allocations énumérées.
+    """
+    N = W.shape[0]
+    allocations = np.array(list(itertools.product(range(K), repeat=N)), dtype=int)
+    penalty = M if M is not None else np.eye(K)
+    costs = np.zeros(len(allocations))
+    for i, j in zip(*np.nonzero(np.triu(W, k=1))):
+        costs += W[i, j] * penalty[allocations[:, i], allocations[:, j]]
+    optimum = float(costs.min())
+    optimal = np.flatnonzero(costs <= optimum + EXACT_COST_TOLERANCE)
+    return optimum, int(len(optimal)), allocations[optimal[0]], len(allocations)
+
+
+def _plot_e1_exact_reference(df_raw, folder, model_fig_dir):
+    """
+    (a) topologies où chaque méthode atteint J* ; (b) distribution des écarts
+    J(x) - J* par classe. Sorties PNG et PDF.
+    """
+    n_topologies = int(df_raw["seed"].nunique())
+    fig, canvas = _new_figure((11, 4.6))
+    ax_rate = fig.add_axes([0.07, 0.17, 0.36, 0.68])
+    ax_gap = fig.add_axes([0.53, 0.17, 0.44, 0.68])
+
+    optimal_counts = [int(df_raw.loc[df_raw["method"] == m, "is_optimal"].sum())
+                      for m in EXACT_METHOD_ORDER]
+    bars = ax_rate.bar(EXACT_METHOD_ORDER, optimal_counts, edgecolor="black",
+                       color=[EXACT_METHOD_COLORS[m] for m in EXACT_METHOD_ORDER])
+    for bar, count in zip(bars, optimal_counts):
+        ax_rate.text(bar.get_x() + bar.get_width() / 2, count + 0.4,
+                     f"{count}/{n_topologies}", ha="center", fontsize=10)
+    ax_rate.set_ylim(0, n_topologies * 1.15)
+    ax_rate.set_ylabel("Topologies où J(x) = J*", fontsize=10)
+    ax_rate.set_title("(a) Optimum exact atteint", fontsize=11)
+    ax_rate.yaxis.set_major_locator(MaxNLocator(integer=True))
+
+    # Classes d'écart en unités de coût : la première isole l'optimum atteint
+    tol = EXACT_COST_TOLERANCE
+    gap_classes = [("0", lambda g: g <= tol),
+                   ("]0 ; 1]", lambda g: (g > tol) & (g <= 1 + tol)),
+                   ("]1 ; 2]", lambda g: (g > 1 + tol) & (g <= 2 + tol)),
+                   ("> 2", lambda g: g > 2 + tol)]
+    positions = np.arange(len(gap_classes))
+    width = 0.2
+    for k, method in enumerate(EXACT_METHOD_ORDER):
+        gaps = df_raw.loc[df_raw["method"] == method, "gap"].to_numpy()
+        heights = [int(np.sum(member(gaps))) for _, member in gap_classes]
+        ax_gap.bar(positions + (k - 1.5) * width, heights, width, edgecolor="black",
+                   color=EXACT_METHOD_COLORS[method], label=method)
+    ax_gap.set_xticks(positions)
+    ax_gap.set_xticklabels([label for label, _ in gap_classes])
+    ax_gap.set_xlabel("Écart à l'optimum J(x) − J* (unités de coût)", fontsize=10)
+    ax_gap.set_ylabel("Nombre de topologies", fontsize=10)
+    ax_gap.set_title("(b) Distribution des écarts", fontsize=11)
+    ax_gap.yaxis.set_major_locator(MaxNLocator(integer=True))
+    ax_gap.legend(fontsize=9)
+    for ax in (ax_rate, ax_gap):
+        ax.grid(True, axis="y", linestyle="--", alpha=0.3)
+
+    regime = config.INTERFERENCE_MODE_LABELS[folder]
+    fig.suptitle(f"E1 - Écart à l'optimum exact - S1, {n_topologies} topologies - {regime}",
+                 fontsize=12, fontweight="bold", y=0.97)
+    for extension in ("png", "pdf"):
+        filename = f"exact_reference_{folder}.{extension}"
+        fig.savefig(str(model_fig_dir / filename), dpi=300)
+        print(f"[INFO] Figure E1/{folder}/{filename} saved.")
+
+
+def _e1_exact_reference(folder, M, model_csv_dir, model_fig_dir):
+    """
+    Écart des quatre méthodes à l'optimum exact sur les 30 topologies de S1,
+    avec le protocole de graines de E2 à E9 (permutation aléatoire pour Greedy).
+    """
+    instances = all_instances.get("S1", {})
+    seeds = sorted(int(s) for s in instances.keys() if s.isdigit())
+    rows = []
+    for seed in seeds:
+        inst = instances[str(seed)]
+        N, K = int(inst["N"]), int(inst["K"])
+        W = np.array(inst["W"], dtype=float)
+        start = time.perf_counter()
+        optimum, n_optimal, x_exact, n_enumerated = _exhaustive_optimum(W, K, M)
+        exhaustive_time = time.perf_counter() - start
+        # Contrôle croisé : l'optimum énuméré est réévalué par metrics.py
+        if abs(_compute_cost(x_exact, W, M) - optimum) > EXACT_COST_TOLERANCE:
+            raise RuntimeError(f"Optimum exact incohérent (S1, topologie {seed})")
+
+        algo_seed = config.algorithm_seed(seed)
+        np.random.seed(algo_seed)
+        x_random = random_allocation(N, K)
+        np.random.seed(algo_seed)
+        order = np.random.permutation(N).tolist()
+        x_greedy = greedy_allocation(N, K, W, order=order, M=M)
+        x_dsatur = dsatur_allocation(N, K, W, M=M)
+        x_bdcenn, _, _, _, _, _ = bdcenn_allocation(
+            N, K, W, M=M,
+            num_restarts=config.NUM_RESTARTS,
+            max_sweeps=config.MAX_SWEEPS_BD,
+            random_order=config.RANDOM_ORDER,
+            seed=algo_seed,
+            verbose=False,
+        )
+
+        for method, x in (("BD-CeNN", x_bdcenn), ("Random", x_random),
+                          ("Greedy", x_greedy), ("DSATUR", x_dsatur)):
+            cost = _compute_cost(x, W, M)
+            if cost < optimum - EXACT_COST_TOLERANCE:
+                raise RuntimeError(f"{method} sous l'optimum exact (S1, topologie {seed})")
+            gap = cost - optimum
+            rows.append({
+                "seed": seed,
+                "algorithm_seed": algo_seed,
+                "method": method,
+                "cost": cost,
+                "cost_exact": optimum,
+                "gap": gap,
+                # Écart relatif indéfini si J* = 0 : NaN explicite, jamais 0
+                "gap_relative": gap / optimum * 100.0 if optimum > 0 else np.nan,
+                "is_optimal": bool(gap <= EXACT_COST_TOLERANCE),
+                "n_optimal_allocations": n_optimal,
+                "n_enumerated": n_enumerated,
+                "exhaustive_time_s": exhaustive_time,
+                "assignment": _assignment_json(x),
+                "assignment_exact": _assignment_json(x_exact),
+                **_w_provenance("S1", N, K, seed),
+            })
+
+    df_raw = _annotate_metadata(pd.DataFrame(rows), "S1", folder)
+    df_raw.to_csv(str(model_csv_dir / "exact_reference_raw.csv"), index=False,
+                  float_format="%.6f")
+    summary_rows = []
+    for method in EXACT_METHOD_ORDER:
+        sub = df_raw[df_raw["method"] == method]
+        defined = sub["gap_relative"].dropna()
+        summary_rows.append({
+            "method": method,
+            "n_topologies": len(sub),
+            "n_optimal": int(sub["is_optimal"].sum()),
+            "optimal_rate": round(100.0 * sub["is_optimal"].mean(), 1),
+            "gap_mean": round(sub["gap"].mean(), 2),
+            "gap_std": round(sub["gap"].std(), 2),
+            "gap_median": round(sub["gap"].median(), 2),
+            "gap_max": round(sub["gap"].max(), 2),
+            "gap_relative_mean": round(defined.mean(), 1) if len(defined) else np.nan,
+            # Nombre de topologies où J* = 0 (écart relatif non défini)
+            "n_gap_relative_undefined": int(sub["gap_relative"].isna().sum()),
+            "n_enumerated": int(sub["n_enumerated"].iloc[0]),
+            "topology_seeds": f"{seeds[0]}-{seeds[-1]}",
+            "code_version": config.CODE_VERSION,
+        })
+    pd.DataFrame(summary_rows).to_csv(
+        str(model_csv_dir / "exact_reference_summary.csv"), index=False)
+    print(f"[SUCCESS] CSV E1/{folder}/exact_reference_raw.csv et "
+          f"exact_reference_summary.csv saved ({len(seeds)} topologies S1).")
+    _plot_e1_exact_reference(df_raw, folder, model_fig_dir)
+
+
 def run_experiment_E1(verbose=False):
     plt.close('all')
     scenario_name = "S1"
@@ -487,7 +657,8 @@ def run_experiment_E1(verbose=False):
         ax.set_title(title, fontsize=12)
         ax.axis('off')
 
-    def save_colored_graph(method_name, x, fig_dir, subfolder, label_suffix=""):
+    def save_colored_graph(method_name, x, fig_dir, subfolder, label_suffix="",
+                           file_stem=None, formats=("png",)):
         # [FIX-LAYOUT] Figure() au lieu de plt.figure().
         # Combine fig.legend global + fig.suptitle + subplots_adjust : c'etait
         # le pattern le plus sensible au moteur de layout (bug E2 d'origine).
@@ -513,9 +684,12 @@ def run_experiment_E1(verbose=False):
         # Marges explicites : bottom eleve pour accueillir la legende
         fig.subplots_adjust(top=0.90, bottom=0.14, left=0.05, right=0.95)
 
-        filename = f"{method_name.lower().replace(' ', '_')}{label_suffix.replace(' ', '_').replace('(', '').replace(')', '')}.png"
-        fig.savefig(str(fig_dir / subfolder / filename), dpi=300)
-        print(f"[INFO] Figure E1/{subfolder}/{filename} saved.")
+        stem = file_stem or (f"{method_name.lower().replace(' ', '_')}"
+                             f"{label_suffix.replace(' ', '_').replace('(', '').replace(')', '')}")
+        for extension in formats:
+            filename = f"{stem}.{extension}"
+            fig.savefig(str(fig_dir / subfolder / filename), dpi=300)
+            print(f"[INFO] Figure E1/{subfolder}/{filename} saved.")
 
     models = [
         {"name": "cochannel", "M": None, "suffix": " (co-channel)", "folder": "cochannel"},
@@ -601,6 +775,14 @@ def run_experiment_E1(verbose=False):
         df_metrics.to_csv(str(model_csv_dir / "method_metrics.csv"), index=False)
         _write_run_metadata(model_csv_dir, "E1", scenario_name, folder, topology_seeds=str(seed))
         print(f"[SUCCESS] CSV E1/{folder}/method_metrics.csv saved.")
+
+        # Référence exacte : une allocation optimale de l'instance affichée, puis
+        # écart des quatre méthodes à l'optimum sur les 30 topologies de S1
+        cost_exact, n_exact, x_exact, _ = _exhaustive_optimum(W, K, M)
+        save_colored_graph("Optimum exact", x_exact, e1_fig_dir, folder,
+                           f"{suffix} (J* = {cost_exact:.2f}, 1 parmi {n_exact})",
+                           file_stem="optimum_exact", formats=("png", "pdf"))
+        _e1_exact_reference(folder, M, model_csv_dir, model_fig_dir)
 
     _validate_if_available("E1")
     print("[SUCCESS] Experiment E1 completed.")

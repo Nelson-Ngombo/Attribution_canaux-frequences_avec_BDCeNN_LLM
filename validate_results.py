@@ -3322,6 +3322,172 @@ def _build_e1_global_metrics_pdf(mode: str, df_metrics: pd.DataFrame,
     return True
 
 
+def _build_e1_exact_reference_pdf(mode: str, df_summary: pd.DataFrame,
+                                  output_path: Path) -> bool:
+    """
+    Écart de chaque méthode à l'optimum exact J*, obtenu par énumération sur
+    les topologies de S1. Une ligne par méthode, ordre des autres tables E1.
+    """
+    if not REPORTLAB_AVAILABLE or df_summary.empty:
+        return False
+    required = ["method", "n_topologies", "n_optimal", "optimal_rate", "gap_mean",
+                "gap_std", "gap_median", "gap_max", "n_gap_relative_undefined"]
+    missing = [col for col in required if col not in df_summary.columns]
+    if missing:
+        print(f"[WARNING] E1/{mode} exact_reference_summary.csv : colonnes absentes {missing}")
+        return False
+
+    st = _e1_styles()
+    hdr = st["header"]
+    header = [
+        Paragraph("Méthode", st["header_left"]),
+        Paragraph("Optimum atteint", hdr),
+        Paragraph("Taux (%)", hdr),
+        Paragraph("Écart moy.", hdr),
+        Paragraph("é.t.", hdr),
+        Paragraph("méd.", hdr),
+        Paragraph("max", hdr),
+    ]
+
+    def _num(value, digits):
+        return f"{float(value):.{digits}f}".replace(".", ",")
+
+    table_data = [header]
+    by_method = df_summary.set_index("method")
+    for method in ("Random", "Greedy", "DSATUR", "BD-CeNN"):
+        if method not in by_method.index:
+            continue
+        r = by_method.loc[method]
+        table_data.append([
+            Paragraph(method, st["cell_left"]),
+            Paragraph(f"{int(r['n_optimal'])} / {int(r['n_topologies'])}", st["cell"]),
+            Paragraph(_num(r["optimal_rate"], 1), st["cell"]),
+            Paragraph(_num(r["gap_mean"], 2), st["cell"]),
+            Paragraph(_num(r["gap_std"], 2), st["cell"]),
+            Paragraph(_num(r["gap_median"], 2), st["cell"]),
+            Paragraph(_num(r["gap_max"], 2), st["cell"]),
+        ])
+    if len(table_data) == 1:
+        return False
+
+    col_widths = [2.6 * _E1_SCALE * cm, 2.2 * _E1_SCALE * cm] + [1.6 * _E1_SCALE * cm] * 5
+    tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
+    tbl.setStyle(TableStyle(_e1_booktabs_commands(n_header_rows=1)))
+
+    first = df_summary.iloc[0]
+    n_topologies = int(first["n_topologies"])
+    caption_txt = (f"Écart à l'optimum exact en régime {_e1_regime_label(mode)}, "
+                   f"scénario S1 ({n_topologies} topologies).")
+
+    n_enumerated = int(first["n_enumerated"]) if "n_enumerated" in df_summary.columns else None
+    note_parts = [
+        "<i>Note.</i> J* = optimum exact de chaque topologie, obtenu par énumération"
+        + (f" des {n_enumerated} allocations possibles" if n_enumerated else "") + ".",
+        "Écart = J(x) − J*, en unités de coût ; optimum atteint = nombre de topologies "
+        "où J(x) = J*. é.t. = écart-type, méd. = médiane.",
+    ]
+    n_zero = int(first["n_gap_relative_undefined"])
+    if n_zero > 0:
+        note_parts.append(f"J* = 0 sur {n_zero} des {n_topologies} topologies.")
+    # Traçabilité propre à la référence exacte : 30 topologies, et non l'instance des figures
+    note_parts.append(
+        f"Traçabilité : code v{first.get('code_version', config.CODE_VERSION)}, scénario S1, "
+        f"graines de topologie {first.get('topology_seeds', '-')}, "
+        f"a(s) = {config.ALGORITHM_SEED_OFFSET} + s, R = {config.NUM_RESTARTS}, "
+        f"patience_sweeps = {config.PATIENCE_SWEEPS}, max_sweeps = {config.MAX_SWEEPS_BD}, "
+        f"mode {config.INTERFERENCE_MODE_LABELS[mode]}, Greedy en ordre aléatoire a(s)."
+    )
+
+    _e1_build_document(
+        _e1_framed_story(caption_txt, tbl, " ".join(note_parts), sum(col_widths), st),
+        output_path,
+    )
+    return True
+
+
+def _build_e1_exact_reference_pdf(mode: str, df_summary: pd.DataFrame,
+                                  output_path: Path) -> bool:
+    """
+    Écart de chaque méthode à l'optimum exact J*, obtenu par énumération sur
+    les topologies de S1. Une ligne par méthode, ordre des autres tables E1.
+    """
+    if not REPORTLAB_AVAILABLE or df_summary.empty:
+        return False
+    required = ["method", "n_topologies", "n_optimal", "optimal_rate", "gap_mean",
+                "gap_std", "gap_median", "gap_max", "n_gap_relative_undefined"]
+    missing = [col for col in required if col not in df_summary.columns]
+    if missing:
+        print(f"[WARNING] E1/{mode} exact_reference_summary.csv : colonnes absentes {missing}")
+        return False
+
+    st = _e1_styles()
+    hdr = st["header"]
+    header = [
+        Paragraph("Méthode", st["header_left"]),
+        Paragraph("Optimum atteint", hdr),
+        Paragraph("Taux (%)", hdr),
+        Paragraph("Écart moy.", hdr),
+        Paragraph("é.t.", hdr),
+        Paragraph("méd.", hdr),
+        Paragraph("max", hdr),
+    ]
+
+    def _num(value, digits):
+        return f"{float(value):.{digits}f}".replace(".", ",")
+
+    table_data = [header]
+    by_method = df_summary.set_index("method")
+    for method in ("Random", "Greedy", "DSATUR", "BD-CeNN"):
+        if method not in by_method.index:
+            continue
+        r = by_method.loc[method]
+        table_data.append([
+            Paragraph(method, st["cell_left"]),
+            Paragraph(f"{int(r['n_optimal'])} / {int(r['n_topologies'])}", st["cell"]),
+            Paragraph(_num(r["optimal_rate"], 1), st["cell"]),
+            Paragraph(_num(r["gap_mean"], 2), st["cell"]),
+            Paragraph(_num(r["gap_std"], 2), st["cell"]),
+            Paragraph(_num(r["gap_median"], 2), st["cell"]),
+            Paragraph(_num(r["gap_max"], 2), st["cell"]),
+        ])
+    if len(table_data) == 1:
+        return False
+
+    col_widths = [2.6 * _E1_SCALE * cm, 2.2 * _E1_SCALE * cm] + [1.6 * _E1_SCALE * cm] * 5
+    tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
+    tbl.setStyle(TableStyle(_e1_booktabs_commands(n_header_rows=1)))
+
+    first = df_summary.iloc[0]
+    n_topologies = int(first["n_topologies"])
+    caption_txt = (f"Écart à l'optimum exact en régime {_e1_regime_label(mode)}, "
+                   f"scénario S1 ({n_topologies} topologies).")
+
+    n_enumerated = int(first["n_enumerated"]) if "n_enumerated" in df_summary.columns else None
+    note_parts = [
+        "<i>Note.</i> J* = optimum exact de chaque topologie, obtenu par énumération"
+        + (f" des {n_enumerated} allocations possibles" if n_enumerated else "") + ".",
+        "Écart = J(x) − J*, en unités de coût ; optimum atteint = nombre de topologies "
+        "où J(x) = J*. é.t. = écart-type, méd. = médiane.",
+    ]
+    n_zero = int(first["n_gap_relative_undefined"])
+    if n_zero > 0:
+        note_parts.append(f"J* = 0 sur {n_zero} des {n_topologies} topologies.")
+    # Traçabilité propre à la référence exacte : 30 topologies, et non l'instance des figures
+    note_parts.append(
+        f"Traçabilité : code v{first.get('code_version', config.CODE_VERSION)}, scénario S1, "
+        f"graines de topologie {first.get('topology_seeds', '-')}, "
+        f"a(s) = {config.ALGORITHM_SEED_OFFSET} + s, R = {config.NUM_RESTARTS}, "
+        f"patience_sweeps = {config.PATIENCE_SWEEPS}, max_sweeps = {config.MAX_SWEEPS_BD}, "
+        f"mode {config.INTERFERENCE_MODE_LABELS[mode]}, Greedy en ordre aléatoire a(s)."
+    )
+
+    _e1_build_document(
+        _e1_framed_story(caption_txt, tbl, " ".join(note_parts), sum(col_widths), st),
+        output_path,
+    )
+    return True
+
+
 def _generate_e1_standalone_tables(mode: str):
     """
     [FIX-E1-TABLES] Genere les 2 PDFs standalone de E1 sous un regime, dans
@@ -3340,6 +3506,8 @@ def _generate_e1_standalone_tables(mode: str):
          _build_e1_cell_channels_pdf),
         ("method_metrics.csv", f"table_e1_global_metrics_{mode}.pdf",
          _build_e1_global_metrics_pdf),
+        ("exact_reference_summary.csv", f"table_e1_exact_reference_{mode}.pdf",
+         _build_e1_exact_reference_pdf),
     ]
     n_ok = 0
     for csv_name, pdf_name, builder in jobs:
@@ -3354,7 +3522,7 @@ def _generate_e1_standalone_tables(mode: str):
         except Exception as e:
             print(f"[ERROR] Echec generation {pdf_name} : {e}")
 
-    print(f"[INFO] E1/{mode} : {n_ok}/2 tables standalone generees dans {out_dir}")
+    print(f"[INFO] E1/{mode} : {n_ok}/{len(jobs)} tables standalone generees dans {out_dir}")
 
 # ============================================================================
 # [FIX-E7-TABLES] Table standalone de l'experience E7 (robustesse au bruit, S6)

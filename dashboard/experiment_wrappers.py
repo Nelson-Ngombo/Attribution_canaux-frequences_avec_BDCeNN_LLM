@@ -27,11 +27,12 @@ EXPERIMENTS_METADATA = {
         "description": (
             "Genere les graphes colories pour chaque methode sur le scenario S1 "
             "(petit reseau N=8, K=3). Produit les tables de correspondance "
-            "cellule -> canal et les metriques par methode. Sortie separee "
-            "co-canal et adjacent."
+            "cellule -> canal et les metriques par methode. Calcule aussi "
+            "l'optimum exact des 30 topologies S1 par enumeration et l'ecart "
+            "de chaque methode a cet optimum. Sortie separee co-canal et adjacent."
         ),
         "scenario": "S1",
-        "seeds_used": "1 (single seed)",
+        "seeds_used": "1 pour les figures, 30 pour la reference exacte",
         "estimated_time": "< 1 minute",
         "outputs_dir": "results/figures/E1/ et results/csv/E1/",
         "supports_cci": True,
