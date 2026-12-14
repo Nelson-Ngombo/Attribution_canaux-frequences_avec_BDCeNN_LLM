@@ -161,6 +161,17 @@ def _channel_before(text, cell_match):
     return found[-1] if found else None
 
 
+# « canal c à la cellule i » : le canal placé juste avant la cellule lui appartient
+_CHANNEL_RIGHT_BEFORE = re.compile(
+    r"canal\s+(\d+)\s+(?:[àa]|sur|pour)\s+la\s+$", re.IGNORECASE)
+RIGHT_BEFORE_CHARS = 30
+
+
+def _channel_right_before(text, cell_match):
+    return _CHANNEL_RIGHT_BEFORE.search(
+        text, max(0, cell_match.start() - RIGHT_BEFORE_CHARS), cell_match.start())
+
+
 def check_channel_claims(text: str, allocations: dict, scenario: str = "") -> list:
     """
     Confronte chaque attribution « cellule i / canal c » au vecteur de la méthode
@@ -169,7 +180,9 @@ def check_channel_claims(text: str, allocations: dict, scenario: str = "") -> li
     """
     claims = []
     for cell_match in _CELL_MENTION.finditer(text):
-        channel_match = _channel_after(text, cell_match) or _channel_before(text, cell_match)
+        channel_match = (_channel_right_before(text, cell_match)
+                         or _channel_after(text, cell_match)
+                         or _channel_before(text, cell_match))
         if channel_match is None:
             continue
         cell, channel = int(cell_match.group(1)), int(channel_match.group(1))

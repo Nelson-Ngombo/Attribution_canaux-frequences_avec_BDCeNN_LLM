@@ -517,6 +517,7 @@ RÈGLES DE CONDUITE MATHEMATIQUE :
   ("plus faible", "nettement plus rapide").
 - Si une variable n'est pas explicitee dans le bloc de donnees, declare-la non disponible.
 - Ne cite jamais l'identifiant du run.
+- Redige en francais correctement accentue, meme si ces consignes ne le sont pas.
 - Redige un rapport technique sobre, sans qualificatif emphatique ni formule creuse
   ("il convient de", "il est important de noter", "en conclusion").
 - Rapporte uniquement les resultats obtenus : ne t'attribue aucune note, aucun
@@ -711,7 +712,8 @@ def build_prompt(case_data: dict) -> str:
 
 === TACHES D'AUDIT DEMANDEES (Enumerer par A), B), C), D), E)) ===
 A) Compare l'intensite du cout final J(x*) du BD-CeNN face aux trois baselines.
-   Analyse le vecteur d'allocation de canal pour expliquer les ecarts de performance.
+   Explique les ecarts de performance a partir des affectations, en citant au plus cinq
+   cellules et sans recopier aucun vecteur d'affectation.
    Discute specifiquement de la repartition spectrale obtenue.
 
 B) Evalue la dynamique interne du solveur en citant le nombre de sweeps (balayages)
