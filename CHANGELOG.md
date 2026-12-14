@@ -3,7 +3,9 @@
 Historique des versions du code (`config.CODE_VERSION`), établi à partir de l'historique Git du dépôt.
 Chaque entrée indique les fichiers modifiés et les expériences affectées.
 
-## 1.3.0 (à figer, version de référence du mémoire)
+## 1.3.0 (14 décembre 2026, version de référence du mémoire, tag v1.3.0)
+
+| Témoin de variabilité E7 : W propre, graine algorithmique t(s) = 30000 + s, niveau 0 dans les CSV, la table et la figure | `config.py`, `experiments.py`, `validate_results.py` | E7 |
 
 | Changement | Fichiers | Expériences affectées |
 |---|---|---|
@@ -13,18 +15,17 @@ Chaque entrée indique les fichiers modifiés et les expériences affectées.
 | Directive ZH-1.4 : recommandation rattachée à une valeur du cas, sinon hypothèse à tester ; tâche E reformulée | `llm_assistant.py` | E10 |
 | Audit SEM-1.3 : contrôles S9 (recommandations étayées), S10 (aucun vecteur recopié), S11 (aucune supériorité générique face à une baseline de coût égal) | `llm_assistant.py` | E10 |
 | Rapport PDF : libellé « taux de conformité aux contrôles », mise en page des tableaux | `llm_assistant.py` | E10 (présentation) |
-| Témoin de variabilité E7 : W propre, graine algorithmique t(s) = 30000 + s, niveau 0 dans les CSV, la table et la figure | `config.py`, `experiments.py`, `validate_results.py` | E7 |
+| Témoin de variabilité sans bruit pour E7 | `experiments.py` | E7 (à venir) |
 | Vérificateur numérique : un tiret entre deux numéros de cellule (« lien 0-5 ») n'est plus lu comme un signe moins | `llm_assistant.py`, `verifier.py` | E10 |
 | Claude : réflexion adaptative (effort low, 16000 jetons), repli automatique sans réflexion si la réponse est tronquée, mode archivé dans le PDF | `llm_assistant.py`, `dashboard/theme.py` | E10 |
-| Vérificateur : attribution des énumérations (« Random et Greedy … C_CCI = 3 et C_CCI = 2 ») et sujet implicite BD-CeNN pour les canaux, forme « canal c à la cellule i » | `verifier.py` | E10 |
+| Vérificateur : attribution des énumérations (« Random et Greedy … C_CCI = 3 et C_CCI = 2 ») et sujet implicite BD-CeNN pour les canaux | `verifier.py` | E10 |et forme "canal c à la cellule i
 | Prompt : compteurs de conflits attribués explicitement au BD-CeNN ; tâche C distingue Random (tirage aléatoire) des heuristiques gloutonnes | `llm_assistant.py` | E10 |
 | Audit SEM-1.3 : contrôles S12 (compteur fourni déclaré absent) et S13 (sens des comparaisons chiffrées) | `llm_assistant.py` | E10 |
 | Vérificateur : une méthode suivie de sa propre valeur (« DSATUR (12) ») n'est plus prise pour le sujet de la revendication suivante | `verifier.py` | E10 |
 | E7 : écart absolu ΔJ = J(x, W_ref) − J(x_ref, W_ref) dans les CSV brut et résumé, défini même si J_ref = 0 | `experiments.py` | E7 |
 | E1 : référence exacte sur les 30 topologies de S1 (énumération des 6561 allocations), écart de chaque méthode à l'optimum J*, figure (a)/(b), graphe d'une allocation optimale et table de validation | `experiments.py`, `validate_results.py`, `dashboard/experiment_wrappers.py` | E1 |
 | Tests appariés BD-CeNN contre chaque baseline sur E2, E3, E4 et E6 : différence appariée, IC 95 %, Wilcoxon avec correction de Holm, taille d'effet (nouveau script, aucune expérience modifiée) | `paired_tests.py` | nouvelle analyse |
-
-Commits : `8bc13de` (21 novembre 2026), `db73ed0` (13 décembre 2026), puis commits du 14 décembre 2026 jusqu'à `c38de4d`.
+Commits : `8bc13de` (21 novembre 2026), `db73ed0` (13 décembre 2026), puis commit du témoin E7.
 
 ## 1.2.0 (14 novembre 2026, commit `46461b2`)
 
@@ -52,13 +53,9 @@ Aucun module de calcul n'a changé depuis la période 1.1.0 :
 | `metrics.py` | 16 octobre 2026 (`36d1d5e`) |
 | `data_generator.py` | 16 octobre 2026 (`36d1d5e`) |
 | `graph_model.py` | 16 octobre 2026 (`36d1d5e`) |
+| `validate_results.py` | 19 octobre 2026 (`8678fce`) |
+| `verifier.py` | 20 octobre 2026 (`8242dba`) |
 
-Les modifications postérieures au 20 octobre portent sur :
-- `experiments.py` : E10, témoin de E7, référence exacte de E1 (ajoutée après les figures existantes, sans les modifier) ;
-- `validate_results.py` : tables du témoin E7 et de la référence exacte E1 ;
-- `verifier.py` et `llm_assistant.py` : E10 uniquement ;
-- `paired_tests.py` : analyse a posteriori des CSV de E2, E3, E4 et E6.
-
-Les résultats E2 à E6, E8 et E9 produits en 1.1.0 sont donc identiques à ceux que produirait 1.3.0 ;
-leurs CSV portent `code_version = 1.1.0`, et les tests appariés qui en dérivent aussi.
-E1 et E7 sont relancées en 1.3.0 (référence exacte, témoin). E10 est produite intégralement en 1.3.0.
+Dans `experiments.py`, les modifications postérieures au 20 octobre ne touchent que E10.
+Les résultats E1 à E6, E8 et E9 produits en 1.1.0 sont donc identiques à ceux que produirait 1.3.0.
+E7 est relancée en 1.3.0 (ajout du témoin). E10 est produite intégralement en 1.3.0.
