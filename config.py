@@ -103,6 +103,16 @@ def perturbation_seed(topology_seed: int, level: float) -> int:
     return (PERTURBATION_SEED_OFFSET + 100 * int(round(100 * level))
             + int(topology_seed))
 
+
+# Quatrième espace, réservé au témoin sans bruit de E7 : même W_ref, graine
+# algorithmique distincte de a(s). Espace {30 001..30 030}, disjoint des trois autres.
+CONTROL_SEED_OFFSET = 30_000
+
+
+def control_algorithm_seed(topology_seed: int) -> int:
+    """Graine algorithmique du témoin de variabilité de E7."""
+    return CONTROL_SEED_OFFSET + int(topology_seed)
+
 # ============================================================================
 # 7. PARAMÈTRES POUR L'EXPÉRIENCE E9 (effet du nombre de restarts)
 # ============================================================================

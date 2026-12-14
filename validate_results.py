@@ -3377,7 +3377,8 @@ _E7_METRIC_GROUPS = [
 ]
 
 # Niveaux de bruit b (en %), identiques a experiments.run_experiment_E7
-_E7_NOISE_LEVELS = [5, 10, 20]
+# 0 : témoin sans bruit (même W_ref, graine algorithmique distincte)
+_E7_NOISE_LEVELS = [0, 5, 10, 20]
 
 
 def _build_e7_standalone_table_pdf(mode: str, df_summary: pd.DataFrame,
@@ -3415,7 +3416,7 @@ def _build_e7_standalone_table_pdf(mode: str, df_summary: pd.DataFrame,
         if level not in by_level.index:
             continue
         row = by_level.loc[level]
-        cells = [Paragraph(str(level), st["cell"])]
+        cells = [Paragraph("0 (témoin)" if level == 0 else str(level), st["cell"])]
         for prefix, _ in _E7_METRIC_GROUPS:
             for suffix, _ in _E7_STAT_DISPLAY:
                 value = row[f"{prefix}_{suffix}"]
@@ -3451,6 +3452,8 @@ def _build_e7_standalone_table_pdf(mode: str, df_summary: pd.DataFrame,
         "l'allocation obtenue sur la matrice bruitée est réévaluée sur la matrice "
         "de référence. Taux de changement = part des cellules dont le canal "
         "diffère de l'allocation de référence.",
+        "Ligne 0 (témoin) : même W<sub>ref</sub>, sans bruit, avec une autre graine "
+        "algorithmique ; elle mesure la variabilité propre au solveur.",
     ]
     # Graines exclues du coût relatif lorsque J(x_ref, W_ref) = 0
     if "n_delta_undefined" in df_summary.columns:

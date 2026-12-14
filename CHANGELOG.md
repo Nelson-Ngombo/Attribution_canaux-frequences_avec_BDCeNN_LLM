@@ -5,7 +5,7 @@ Chaque entrée indique les fichiers modifiés et les expériences affectées.
 
 ## 1.3.0 (à figer, version de référence du mémoire)
 
-Regroupe tous les changements postérieurs à 1.2.0. À taguer `v1.3.0` une fois le témoin E7 ajouté.
+| Témoin de variabilité E7 : W propre, graine algorithmique t(s) = 30000 + s, niveau 0 dans les CSV, la table et la figure | `config.py`, `experiments.py`, `validate_results.py` | E7 |
 
 | Changement | Fichiers | Expériences affectées |
 |---|---|---|

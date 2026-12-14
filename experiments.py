@@ -1800,6 +1800,41 @@ def run_experiment_E7(verbose=False):
             ref_cost[seed] = _compute_cost(x_ref, W_clean, M)
 
         upper = np.triu_indices(N, k=1)
+        # Témoin sans bruit (niveau 0) : même W_ref, graine algorithmique distincte.
+        # Il mesure la variabilité propre au solveur, à laquelle l'effet du bruit
+        # doit être comparé.
+        for seed in seeds:
+            W_clean = ref_W[seed]
+            M = create_channel_interference_matrix(K) if model_name == "adjacent" else None
+            seed_control = config.control_algorithm_seed(seed)
+            x_control, _, _, _, _, _ = method_func(
+                N, K, W_clean, M=M,
+                num_restarts=config.NUM_RESTARTS,
+                max_sweeps=config.MAX_SWEEPS_BD,
+                random_order=config.RANDOM_ORDER,
+                seed=seed_control,
+                verbose=False
+            )
+            cost_control = _compute_cost(x_control, W_clean, M)
+            raw_data.append({
+                "noise_level": 0.0,
+                "seed": seed,
+                "run_kind": "temoin",
+                "algorithm_seed": seed_control,
+                "cost_ref": ref_cost[seed],
+                # Colonnes communes au bruit : ici x_temoin évalué sur W_ref
+                "cost_noisy": cost_control,
+                "cost_noisy_on_w_noisy": cost_control,
+                "cost_relatif": ((cost_control - ref_cost[seed]) / ref_cost[seed] * 100
+                                 if ref_cost[seed] > 0 else np.nan),
+                "change_rate": _invariant_change_rate(ref_x[seed], x_control, K, model_name),
+                "change_rate_raw": np.sum(x_control != ref_x[seed]) / N * 100,
+                "perturbed_edges": 0,
+                "assignment_ref": _assignment_json(ref_x[seed]),
+                "assignment_noisy": _assignment_json(x_control),
+                **_w_provenance("S6", N, K, seed),
+            })
+
         for b_noise, noise_label in zip(noise_levels, noise_labels):
             for seed in seeds:
                 W_clean = ref_W[seed]
@@ -1839,6 +1874,8 @@ def run_experiment_E7(verbose=False):
                 raw_data.append({
                     "noise_level": b_noise * 100,
                     "seed": seed,
+                    "run_kind": "bruit",
+                    "algorithm_seed": seed_noisy,
                     "cost_ref": ref_cost[seed],
                     "cost_noisy": cost_noisy,
                     "cost_noisy_on_w_noisy": cost_noisy_on_w_noisy,
@@ -1855,7 +1892,9 @@ def run_experiment_E7(verbose=False):
 
         df_raw = _annotate_metadata(pd.DataFrame(raw_data), "S6", model_name)
         df_raw.to_csv(str(model_csv_dir / "raw_metrics.csv"), index=False, float_format='%.9f')
-        _write_run_metadata(model_csv_dir, "E7", "S6", model_name)
+        _write_run_metadata(model_csv_dir, "E7", "S6", model_name,
+                            control_seed_rule=f"t(s) = {config.CONTROL_SEED_OFFSET} + s "
+                                              "(temoin sans bruit, niveau 0)")
         print(f"[SUCCESS] CSV E7/{folder}/raw_metrics.csv saved.")
 
         # [FIX-E7] Ordre des statistiques aligne sur la convention du memoire :
@@ -1900,11 +1939,12 @@ def run_experiment_E7(verbose=False):
         # [FIX-LAYOUT] Figure() au lieu de plt.figure().
         fig, canvas = _new_figure((10, 6))
         ax = fig.add_subplot(111)
-        noise_vals = [0] + sorted(summary['noise_level'].unique())
-        cost_means = [0] + summary['cost_rel_mean'].tolist()
-        cost_stds = [0] + summary['cost_rel_std'].tolist()
-        change_means = [0] + summary['change_mean'].tolist()
-        change_stds = [0] + summary['change_std'].tolist()
+        # Le point 0 est le témoin mesuré, et non plus une origine fixée à zéro
+        noise_vals = summary['noise_level'].tolist()
+        cost_means = summary['cost_rel_mean'].tolist()
+        cost_stds = summary['cost_rel_std'].tolist()
+        change_means = summary['change_mean'].tolist()
+        change_stds = summary['change_std'].tolist()
 
         ax.errorbar(noise_vals, cost_means, yerr=cost_stds, fmt='o-', capsize=6,
                     color='red', label='Degradation relative du cout (%)',
@@ -1913,7 +1953,8 @@ def run_experiment_E7(verbose=False):
                     color='blue', label='Taux de changement de canal (%)',
                     linewidth=2, markersize=8)
 
-        ax.set_xlabel("Niveau de bruit injecte (%)", fontsize=11)
+        ax.set_xlabel("Niveau de bruit injecte (%) ; 0 = temoin sans bruit, autre graine",
+                      fontsize=11)
         ax.set_ylabel("Pourcentage (%)", fontsize=11)
         ax.set_title(f"E7 - Robustesse au bruit de mesure - {model_name}",
                      fontsize=12, fontweight='bold')
