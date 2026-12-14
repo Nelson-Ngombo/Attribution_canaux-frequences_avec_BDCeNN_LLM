@@ -461,7 +461,7 @@ def _plot_e1_exact_reference(df_raw, folder, model_fig_dir):
         ax.grid(True, axis="y", linestyle="--", alpha=0.3)
 
     regime = config.INTERFERENCE_MODE_LABELS[folder]
-    fig.suptitle(f"E1 - Écart à l'optimum exact - S1, {n_topologies} topologies - {regime}",
+    fig.suptitle(f"Écart à l'optimum exact - S1, {regime}",
                  fontsize=12, fontweight="bold", y=0.97)
     for extension in ("png", "pdf"):
         filename = f"exact_reference_{folder}.{extension}"
@@ -658,14 +658,16 @@ def run_experiment_E1(verbose=False):
         ax.axis('off')
 
     def save_colored_graph(method_name, x, fig_dir, subfolder, label_suffix="",
-                           file_stem=None, formats=("png",)):
+                           file_stem=None, formats=("png",), figure_title=None,
+                           axis_title=""):
         # [FIX-LAYOUT] Figure() au lieu de plt.figure().
         # Combine fig.legend global + fig.suptitle + subplots_adjust : c'etait
         # le pattern le plus sensible au moteur de layout (bug E2 d'origine).
         fig, canvas = _new_figure((8, 6))
         ax = fig.add_subplot(111)
         title = f"{method_name}{label_suffix}"
-        draw_colored_graph(ax, x, title)
+        # Titre court imposé : une ligne principale, le détail en sous-titre
+        draw_colored_graph(ax, x, axis_title if figure_title else title)
 
         x_coords_col = [p[0] for p in positions]
         y_coords_col = [p[1] for p in positions]
@@ -678,7 +680,8 @@ def run_experiment_E1(verbose=False):
                                  label=f'Channel {c}') for c in range(K)]
         fig.legend(handles=legend_elements, loc='lower center', ncol=K,
                    fontsize=10, bbox_to_anchor=(0.5, 0.02))
-        fig.suptitle(f"E1 - {fig_dir.name} - {title} - S1 (N={N}, K={K}, seed={seed})",
+        default_title = f"E1 - {fig_dir.name} - {title} - S1 (N={N}, K={K}, seed={seed})"
+        fig.suptitle(figure_title or default_title,
                      fontsize=13, fontweight='bold', y=0.97)
 
         # Marges explicites : bottom eleve pour accueillir la legende
@@ -780,8 +783,11 @@ def run_experiment_E1(verbose=False):
         # écart des quatre méthodes à l'optimum sur les 30 topologies de S1
         cost_exact, n_exact, x_exact, _ = _exhaustive_optimum(W, K, M)
         save_colored_graph("Optimum exact", x_exact, e1_fig_dir, folder,
-                           f"{suffix} (J* = {cost_exact:.2f}, 1 parmi {n_exact})",
-                           file_stem="optimum_exact", formats=("png", "pdf"))
+                           file_stem="optimum_exact", formats=("png", "pdf"),
+                           figure_title=(f"Optimum exact - S1, "
+                                         f"{config.INTERFERENCE_MODE_LABELS[folder]}"),
+                           axis_title=(f"J* = {cost_exact:.2f}, une des {n_exact} "
+                                       f"allocations optimales (seed {seed})"))
         _e1_exact_reference(folder, M, model_csv_dir, model_fig_dir)
 
     _validate_if_available("E1")
