@@ -591,16 +591,21 @@ def build_prompt(case_data: dict) -> str:
     if model_label == "CCI+ACI":
         mode_note = (
             "Le regime d'interference considere est le modele etendu CCI+ACI.\n"
-            "Les conflits sont categorises sous deux compteurs mutuellement exclusifs :\n"
-            f"  - C_CCI (co-canal stricts, même frequence) : {int(m.get('conflicts_cci', 0))}\n"
-            f"  - C_ACI (canal adjacent strict, distance <= 2) : {int(m.get('conflicts_aci', 0))}\n"
-            f"  - C_total (somme des deux compteurs) : {int(m.get('conflicts', 0))}"
+            "Conflits de la solution BD-CeNN x*, en deux compteurs mutuellement exclusifs\n"
+            "(les memes compteurs figurent pour chaque baseline dans l'analyse comparative) :\n"
+            "  - C_CCI du BD-CeNN (co-canal stricts, même frequence) : "
+            f"{int(m.get('conflicts_cci', 0))}\n"
+            "  - C_ACI du BD-CeNN (canal adjacent strict, distance <= 2) : "
+            f"{int(m.get('conflicts_aci', 0))}\n"
+            f"  - C_tot du BD-CeNN (somme des deux compteurs) : {int(m.get('conflicts', 0))}"
         )
     else:
         mode_note = (
             "Le regime d'interference considere est le modele co-canal seul CCI-only.\n"
             "Aucun debordement spectral n'est evalue.\n"
-            f"  - C_CCI (conflits co-canal stricts) : {int(m.get('conflicts_cci', 0))}\n"
+            "Conflits de la solution BD-CeNN x* (baselines dans l'analyse comparative) :\n"
+            "  - C_CCI du BD-CeNN (conflits co-canal stricts) : "
+            f"{int(m.get('conflicts_cci', 0))}\n"
             "  - C_ACI (conflits adjacents) : 0 (par definition)"
         )
 
@@ -720,7 +725,8 @@ B) Evalue la dynamique interne du solveur en citant le nombre de sweeps (balayag
    necessaires pour converger vers la solution stable.
 
 C) Confronte le temps de calcul (t_exec) de chaque methode. Concede honnetement la primaute
-   chronometrique aux heuristiques gloutonnes si tel est le cas.
+   chronometrique aux methodes de reference si tel est le cas : Random est un tirage
+   aleatoire, Greedy et DSATUR sont des heuristiques gloutonnes.
 
 D) Evalue les contraintes topologiques du reseau geres par le solveur. Identifie les cellules
    les plus saturees de voisinages et discute de la capacite du BD-CeNN a resoudre les
@@ -1521,6 +1527,74 @@ def _unsupported_recommendations(section_e: str, cost_final) -> list:
     return hits
 
 
+# S12 : compteur déclaré absent des données alors que le prompt le fournit
+_UNAVAILABLE = re.compile(
+    r"\bne\s+(?:d[ée]taill\w*|pr[ée]cis\w*|fourni\w*|donn\w*|attribu\w*|indiqu\w*)\s+pas"
+    r"|\bn['’](?:attribu\w*|indiqu\w*|explicit\w*)\s+pas"
+    r"|\bnon\s+disponibles?\b|\b(?:pas|non)\s+explicit\w*", re.IGNORECASE)
+_BARE_COUNTER = re.compile(r"C_\{?(CCI|ACI|tot)\}?(?!\s*(?:=|:|\(|\d))", re.IGNORECASE)
+_COUNTER_LABELS = {"cci": "C_CCI", "aci": "C_ACI", "tot": "C_tot"}
+
+
+def _false_unavailability(text: str, model_label: str) -> list:
+    """Compteur cité sans valeur dans une phrase qui le déclare absent des données."""
+    # En CCI-only, C_tot n'est pas fourni : déclarer son absence est exact
+    absent = {"tot"} if model_label == "CCI-only" else set()
+    hits = []
+    for sentence in _SENTENCE_BREAK.split(text):
+        if not _UNAVAILABLE.search(sentence):
+            continue
+        named = {m.group(1).lower() for m in _BARE_COUNTER.finditer(sentence)}
+        hits += [_COUNTER_LABELS[name] for name in sorted(named - absent)]
+    return hits
+
+
+# S13 : comparaison entre deux valeurs citées dont le sens est contredit par ces valeurs
+_COMPARATIVE = re.compile(
+    r"\b(?P<word>sup[ée]rieure?s?|inf[ée]rieure?s?"
+    r"|plus\s+(?:[ée]lev[ée]e?s?|faibles?|bas(?:se)?s?))"
+    r"\s+(?:que|[àa]|au|aux)\b", re.IGNORECASE)
+_CITED_VALUE = re.compile(r"(?<![\w.,])-?\d+(?:[.,]\d+)?(?![\w])")
+_COMPARED_METHOD = re.compile(
+    r"(?<![\w-])(?:BD-CeNN|Random|Greedy|DSATUR)(?![\w-])", re.IGNORECASE)
+_LEFT_SUBJECT_BREAK = re.compile(
+    r"C_\{?(?:CCI|ACI|tot)|co[ûu]t|temps|t_exec|J\s*\(|J_|conflit|[ée]nergie", re.IGNORECASE)
+_RIGHT_CLAUSE_BREAK = re.compile(r"\b(?:mais|alors|tandis|avec|soit|pour\s+un)\b", re.IGNORECASE)
+_OWN_VALUE_BEFORE = re.compile(
+    r"(?:BD-CeNN|Random|Greedy|DSATUR)\s*\([^()]{0,12}$", re.IGNORECASE)
+COMPARISON_LEFT_CHARS, COMPARISON_RIGHT_CHARS = 40, 55
+
+
+def _inconsistent_comparisons(text: str) -> list:
+    """
+    « 42.89 reste supérieur au coût de Greedy, lui-même à 44.45 » : valeur citée
+    juste avant le comparatif, confrontée à la première valeur de son complément.
+    Paire ignorée dès que le sujet de la valeur gauche est incertain.
+    """
+    hits = []
+    for sentence in _SENTENCE_BREAK.split(text):
+        for comp in _COMPARATIVE.finditer(sentence):
+            if re.search(r"\b(?:le|la|les)\s+$", sentence[:comp.start()]):
+                continue
+            left = list(_CITED_VALUE.finditer(
+                sentence, max(0, comp.start() - COMPARISON_LEFT_CHARS), comp.start()))
+            if not left:
+                continue
+            between = sentence[left[-1].end():comp.start()]
+            if (_COMPARED_METHOD.search(between) or _LEFT_SUBJECT_BREAK.search(between)
+                    or _OWN_VALUE_BEFORE.search(sentence, 0, left[-1].start())):
+                continue
+            right = _CITED_VALUE.search(sentence, comp.end(), comp.end() + COMPARISON_RIGHT_CHARS)
+            if not right or _RIGHT_CLAUSE_BREAK.search(sentence[comp.end():right.start()]):
+                continue
+            a = float(left[-1].group(0).replace(",", "."))
+            b = float(right.group(0).replace(",", "."))
+            greater = comp.group("word").lower().startswith(("sup", "plus e", "plus é"))
+            if (a <= b) if greater else (a >= b):
+                hits.append(f"{left[-1].group(0)} {comp.group('word')} {right.group(0)}")
+    return hits
+
+
 def semantic_audit(text: str, case_data: dict, truncated: bool = False) -> dict:
     """
     Audit sémantique déterministe : structure A) à E), style imposé, cohérence
@@ -1611,6 +1685,16 @@ def semantic_audit(text: str, case_data: dict, truncated: bool = False) -> dict:
         generic = _generic_superiority(text)
         record("S11", "Aucune supériorité générique face à une baseline de coût égal",
                not generic, ", ".join(generic))
+
+    # Fidélité aux données : aucun compteur fourni déclaré absent
+    missing = _false_unavailability(text, case_data.get("model_label", "CCI-only"))
+    record("S12", "Aucun compteur fourni déclaré absent des données",
+           not missing, ", ".join(missing))
+
+    # Cohérence logique : sens de chaque comparaison chiffrée
+    reversed_comparisons = _inconsistent_comparisons(text)
+    record("S13", "Comparaisons chiffrées cohérentes avec les valeurs citées",
+           not reversed_comparisons, ", ".join(reversed_comparisons))
 
     evaluated = [c for c in checks if c["evaluable"]]
     passed = sum(c["passed"] for c in evaluated)

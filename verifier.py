@@ -47,6 +47,9 @@ _METHOD_AFTER_VALUE = re.compile(
     r"(?:la\s+m[ée]thode\s+|l['’]heuristique\s+|l['’]algorithme\s+|le\s+solveur\s+)?"
     rf"({_METHOD_ALTERNATION})(?![\w-])", re.IGNORECASE)
 METHOD_WINDOW_WORDS = 6
+# « DSATUR (12) » porte sa propre valeur : il n'est pas le sujet de la revendication suivante
+_METHOD_WITH_OWN_VALUE = re.compile(
+    rf"(?<![\w-])(?:{_METHOD_ALTERNATION})(?=\s*\(\s*-?\d)", re.IGNORECASE)
 _CLAIM_SENTENCE_BREAK = re.compile(r"[.!?;](?=\s|$)|\n")
 
 
@@ -71,10 +74,11 @@ def _resolve_method(text, match, sentence_start, window_start, sentence_end):
     if after:
         return _CANONICAL_METHOD[after.group(1).lower()]
     words = text[window_start:match.start()].split()[-METHOD_WINDOW_WORDS:]
-    before = _METHOD_TOKEN.findall(" ".join(words))
+    before = _METHOD_TOKEN.findall(_METHOD_WITH_OWN_VALUE.sub("", " ".join(words)))
     if before:
         return _CANONICAL_METHOD[before[-1].lower()]
-    subjects = {m.lower() for m in _METHOD_TOKEN.findall(text[sentence_start:match.start()])}
+    subjects = {m.lower() for m in _METHOD_TOKEN.findall(
+        _METHOD_WITH_OWN_VALUE.sub("", text[sentence_start:match.start()]))}
     return _CANONICAL_METHOD[subjects.pop()] if len(subjects) == 1 else None
 
 

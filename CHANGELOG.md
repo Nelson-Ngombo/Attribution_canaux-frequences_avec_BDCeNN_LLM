@@ -19,6 +19,9 @@ Regroupe tous les changements postérieurs à 1.2.0. À taguer `v1.3.0` une fois
 | Vérificateur numérique : un tiret entre deux numéros de cellule (« lien 0-5 ») n'est plus lu comme un signe moins | `llm_assistant.py`, `verifier.py` | E10 |
 | Claude : réflexion adaptative (effort low, 16000 jetons), repli automatique sans réflexion si la réponse est tronquée, mode archivé dans le PDF | `llm_assistant.py`, `dashboard/theme.py` | E10 |
 | Vérificateur : attribution des énumérations (« Random et Greedy … C_CCI = 3 et C_CCI = 2 ») et sujet implicite BD-CeNN pour les canaux | `verifier.py` | E10 |et forme "canal c à la cellule i
+| Prompt : compteurs de conflits attribués explicitement au BD-CeNN ; tâche C distingue Random (tirage aléatoire) des heuristiques gloutonnes | `llm_assistant.py` | E10 |
+| Audit SEM-1.3 : contrôles S12 (compteur fourni déclaré absent) et S13 (sens des comparaisons chiffrées) | `llm_assistant.py` | E10 |
+| Vérificateur : une méthode suivie de sa propre valeur (« DSATUR (12) ») n'est plus prise pour le sujet de la revendication suivante | `verifier.py` | E10 |
 Commits : `8bc13de` (21 novembre 2026), `db73ed0` (13 décembre 2026), puis commit du témoin E7.
 
 ## 1.2.0 (14 novembre 2026, commit `46461b2`)
