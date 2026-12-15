@@ -126,8 +126,7 @@ figures/
 *.html
 convergence_*.png
 comparison_*.png
-results/logs/
-results/llm_logs/
+results/llm_reports/
 
 # =============================================================================
 # FICHIERS DE LOGS

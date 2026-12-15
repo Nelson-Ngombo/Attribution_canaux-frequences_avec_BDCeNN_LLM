@@ -20,11 +20,9 @@ RESULTS_DIR = BASE_DIR / "results"
 # ============================================================================
 # 3. SOUS-DOSSIERS DE RÉSULTATS
 # ============================================================================
-EXCEL_DIR = RESULTS_DIR / "excel"
 CSV_DIR = RESULTS_DIR / "csv"
 FIGURES_DIR = RESULTS_DIR / "figures"
-LOGS_DIR = RESULTS_DIR / "logs"
-LLM_LOGS_DIR = RESULTS_DIR / "llm_logs"
+LLM_REPORTS_DIR = RESULTS_DIR / "llm_reports"  # Rapports E10 : un sous-dossier par famille de modèle
 VALIDATION_DIR = RESULTS_DIR / "validation"  # Chantier B+C : rapports d'audit
 
 # ============================================================================
@@ -32,7 +30,6 @@ VALIDATION_DIR = RESULTS_DIR / "validation"  # Chantier B+C : rapports d'audit
 # ============================================================================
 SCENARIOS_FILE = DATA_DIR / "scenarios_data.json"
 
-VALIDATION_EXCEL_FILE = EXCEL_DIR / "validation_results.xlsx"
 CONVERGENCE_HISTORY_FILE = CSV_DIR / "convergence_history.csv"
 CONVERGENCE_HISTORY_COCHANNEL_FILE = CSV_DIR / "convergence_history_cochannel.csv"
 SUMMARY_CSV_FILE = CSV_DIR / "validation_summary_table.csv"
@@ -153,8 +150,8 @@ def ensure_dirs():
     Doit être appelé explicitement au point d'entrée de l'application.
     """
     dirs = [
-        DATA_DIR, RESULTS_DIR, EXCEL_DIR, CSV_DIR,
-        FIGURES_DIR, LOGS_DIR, LLM_LOGS_DIR, VALIDATION_DIR,
+        DATA_DIR, RESULTS_DIR, CSV_DIR,
+        FIGURES_DIR, LLM_REPORTS_DIR, VALIDATION_DIR,
     ]
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)

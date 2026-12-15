@@ -110,17 +110,16 @@ QUOTA_RESET_TIMEZONE = "America/Los_Angeles"
 # Résumé JSON d'un cas E10, relu lors d'une reprise de campagne
 AUDIT_RECORD_SUFFIX = "_audit.json"
 
-from config import LLM_LOGS_DIR, FIGURES_DIR, CSV_DIR
+from config import LLM_REPORTS_DIR, FIGURES_DIR, CSV_DIR
 from verifier import extract_metric_claims, check_channel_claims
 
-LLM_LOGS_DIR = Path(LLM_LOGS_DIR)
-LLM_LOGS_DIR.mkdir(parents=True, exist_ok=True)
-LLM_REPORTS_DIR = LLM_LOGS_DIR / "reports_pdf"
-LLM_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-LLM_RAW_DIR = LLM_LOGS_DIR / "raw_responses"
-LLM_RAW_DIR.mkdir(parents=True, exist_ok=True)
+LLM_REPORTS_DIR = Path(LLM_REPORTS_DIR)
+# Un dossier par famille : llm_reports/<famille>/{raw_responses,reports_pdf}/<régime>
+LLM_FAMILY_FOLDERS = {"google": "gemini", "anthropic": "claude"}
+for _family in LLM_FAMILY_FOLDERS.values():
+    (LLM_REPORTS_DIR / _family).mkdir(parents=True, exist_ok=True)
 # Dernier modèle choisi dans le dashboard, relu au redémarrage
-LLM_SELECTED_MODEL_FILE = LLM_LOGS_DIR / "selected_model.json"
+LLM_SELECTED_MODEL_FILE = LLM_REPORTS_DIR / "selected_model.json"
 
 
 # -----------------------------------------------------------------------------
@@ -448,15 +447,23 @@ def get_llm_status_label() -> str:
     return "Etat inconnu"
 
 
+def get_model_family_folder() -> str:
+    """Dossier de la famille du modèle actif (gemini ou claude)."""
+    model = _get_active_model_internal() or LLM_CAMPAIGN_MODEL
+    return LLM_FAMILY_FOLDERS[get_model_provider(model)]
+
+
 def _get_mode_folders(model_label: str):
+    """Dossiers (réponses brutes, rapports PDF) du modèle actif pour un régime."""
     if not model_label:
         sub = "misc"
     elif "CCI+ACI" in model_label or "adjacent" in model_label.lower():
         sub = "adjacent"
     else:
         sub = "cochannel"
-    raw_dir = LLM_RAW_DIR / sub
-    rep_dir = LLM_REPORTS_DIR / sub
+    family_dir = LLM_REPORTS_DIR / get_model_family_folder()
+    raw_dir = family_dir / "raw_responses" / sub
+    rep_dir = family_dir / "reports_pdf" / sub
     raw_dir.mkdir(parents=True, exist_ok=True)
     rep_dir.mkdir(parents=True, exist_ok=True)
     return raw_dir, rep_dir

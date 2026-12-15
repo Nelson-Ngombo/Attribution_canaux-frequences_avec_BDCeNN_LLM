@@ -94,6 +94,12 @@ BD-CeNN_LLM/
 |   |-- test_verifier.py             # Tests verificateur regex
 |-- outputs/                         # Sorties interactives (auto)
 |-- results/                         # Sorties batch (E1-E10)
+|   |-- csv/                         # Donnees brutes et synthetiques
+|   |-- figures/                     # Figures
+|   |-- validation/                  # Rapports d'audit et tables PDF
+|   |-- llm_reports/                 # Rapports E10
+|       |-- gemini/                  # raw_responses/ et reports_pdf/ par regime
+|       |-- claude/                  # raw_responses/ et reports_pdf/ par regime
 |-- requirements.txt
 |-- README.md
 |-- .env.example

@@ -175,7 +175,7 @@ EXPERIMENTS_METADATA = {
         "scenario": "20 cas mixtes",
         "seeds_used": "Varie selon le cas",
         "estimated_time": "20-40 minutes (depend du LLM)",
-        "outputs_dir": "results/csv/E10/ et results/llm_logs/",
+        "outputs_dir": "results/csv/E10/ et results/llm_reports/",
         "supports_cci": True,
         "supports_aci": True,
     },

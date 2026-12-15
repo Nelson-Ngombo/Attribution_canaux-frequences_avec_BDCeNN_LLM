@@ -52,7 +52,7 @@ from metrics import (
 )
 from llm_assistant import (audit_case, get_llm_inference_params, make_audit_record,
                            seconds_until_quota_reset, format_duration,
-                           _get_mode_folders, AUDIT_RECORD_SUFFIX,
+                           _get_mode_folders, get_model_family_folder, AUDIT_RECORD_SUFFIX,
                            lock_campaign_model, CAMPAIGN_STOP_ERROR_CODES)
 
 # --- Database Scenario Initialization ---
@@ -2653,7 +2653,10 @@ def run_experiment_E9(verbose=False):
 E10_STATUSES = ("OK", "TRONQUE", "LLM_FAILED", "NOT_RUN")
 # Cas hors sélection du dashboard : statuts conservés tels quels dans les CSV
 E10_CARRIED_STATUSES = ("OK", "TRONQUE", "LLM_FAILED")
-# Résidus d'une campagne LLM dans raw_responses/<régime> et reports_pdf/<régime>
+# Fichiers de campagne copiés par famille de modèle dans csv/E10/<régime>/<famille>
+E10_CAMPAIGN_FILES = ("solver_metrics_e10.csv", "llm_fidelity_evaluation.csv",
+                      "e10_campaign_summary.json", "run_metadata.json")
+# Résidus d'une campagne LLM dans llm_reports/<famille>/{raw_responses,reports_pdf}/<régime>
 E10_ARTIFACT_PATTERNS = ("*_prompt.txt", "*_raw_response.txt", "*_corrected_v*.txt",
                          "*_error.txt", f"*{AUDIT_RECORD_SUFFIX}", "*.pdf")
 
@@ -2732,8 +2735,18 @@ def _e10_not_selected_record(case, model_label):
         code_version=config.CODE_VERSION)
 
 
+def _save_e10_family_copy(model_csv_dir, family_csv_dir):
+    """Copie des fichiers du régime : la campagne d'une autre famille ne les écrase pas."""
+    family_csv_dir.mkdir(parents=True, exist_ok=True)
+    for name in E10_CAMPAIGN_FILES:
+        source = model_csv_dir / name
+        if source.exists():
+            shutil.copy2(source, family_csv_dir / name)
+    print(f"[SUCCESS] CSV E10/{model_csv_dir.name}/{family_csv_dir.name}/ saved.")
+
+
 def _previous_e10_model(model_csv_dir):
-    """Modèle de la campagne précédente du régime, lu dans e10_campaign_summary.json."""
+    """Modèle de la campagne précédente de la famille, lu dans e10_campaign_summary.json."""
     try:
         with open(model_csv_dir / "e10_campaign_summary.json", encoding="utf-8") as f:
             return json.load(f).get("llm_model")
@@ -2906,6 +2919,8 @@ def _run_experiment_E10_locked(verbose=False, resume=True, case_ids=None):
         folder = model["folder"]
         model_csv_dir = e10_csv_dir / folder
         os.makedirs(model_csv_dir, exist_ok=True)
+        # La reprise se fonde sur la dernière campagne de la même famille
+        family_csv_dir = model_csv_dir / get_model_family_folder()
 
         results_for_model = []
 
@@ -2917,7 +2932,7 @@ def _run_experiment_E10_locked(verbose=False, resume=True, case_ids=None):
         model_label = "CCI-only" if model_name == "cochannel" else "CCI+ACI"
         raw_dir_llm, _ = _get_mode_folders(model_label)
         # Reprise : cas OK réutilisés sans appel API ; sinon, résidus archivés
-        previous_model = _previous_e10_model(model_csv_dir)
+        previous_model = _previous_e10_model(family_csv_dir)
         if resume and previous_model and previous_model != campaign_model:
             # Changement de modèle : aucun rapport réutilisable, résidus de l'autre modèle archivés
             reusable = {}
@@ -2925,7 +2940,7 @@ def _run_experiment_E10_locked(verbose=False, resume=True, case_ids=None):
             print(f"[ARCHIVE] E10/{folder} : modele {previous_model} remplace par "
                   f"{campaign_model}, {n_moved} fichier(s) archive(s).")
         elif resume:
-            reusable = _load_reusable_e10_records(model_csv_dir, model_label)
+            reusable = _load_reusable_e10_records(family_csv_dir, model_label)
             print(f"[RESUME] E10/{folder} : {len(reusable)} cas valides reutilises sans appel API.")
         else:
             reusable = {}
@@ -2934,7 +2949,7 @@ def _run_experiment_E10_locked(verbose=False, resume=True, case_ids=None):
         audit_records = []
         n_reused = 0
         # Cas hors sélection : dernier résultat du même modèle repris sans appel API
-        carried = (_load_reusable_e10_records(model_csv_dir, model_label,
+        carried = (_load_reusable_e10_records(family_csv_dir, model_label,
                                               statuses=E10_CARRIED_STATUSES)
                    if selected_ids is not None and resume else {})
 
@@ -3276,6 +3291,7 @@ def _run_experiment_E10_locked(verbose=False, resume=True, case_ids=None):
                                     selected_cases=(None if selected_ids is None else
                                                     [c["case_id"] for c in cases_def
                                                      if c["case_id"] in selected_ids]))
+        _save_e10_family_copy(model_csv_dir, family_csv_dir)
 
     _validate_if_available("E10")
     print("\n" + "=" * 80)

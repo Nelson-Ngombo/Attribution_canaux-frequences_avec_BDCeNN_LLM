@@ -9,6 +9,8 @@ Chaque entrée indique les fichiers modifiés et les expériences affectées.
 |---|---|---|
 | Tables de synthèse du mémoire en PDF (E1, E2, E6, E7, E8, tests appariés), écrites seulement après recalcul indépendant des CSV bruts et comparaison aux fichiers de synthèse | `synthesis_tables.py` (nouveau) | aucune (présentation) |
 | Appel automatique des tables de synthèse en fin de validation et de tests appariés | `validate_results.py`, `paired_tests.py` | aucune (présentation) |
+| Dossier `results/llm_logs` renommé `results/llm_reports`, avec un sous-dossier par famille de modèle (`gemini`, `claude`) ; dossiers `results/excel` et `results/logs`, inutilisés, supprimés | `config.py`, `llm_assistant.py`, `dashboard/experiment_wrappers.py`, `.gitignore` | E10 (rangement) |
+| Fichiers de campagne E10 copiés dans `results/csv/E10/<régime>/<famille>` et reprise fondée sur cette copie : la campagne d'un modèle n'écrase plus celle de l'autre | `experiments.py` | E10 (rangement) |
 
 ## 1.3.0 (14 décembre 2026, version de référence du mémoire, tag v1.3.0)
 
