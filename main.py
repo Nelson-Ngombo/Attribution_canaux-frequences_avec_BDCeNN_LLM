@@ -70,8 +70,7 @@ def _page_campaigns():
     from dashboard import simulation, tab_experiments
     from dashboard.components import page_panel
     # Le suivi d'une campagne relance la page avant sa fin : bandeau et barre d'état d'abord
-    with st.container(key="app_bar"):
-        simulation.render_app_bar(with_actions=False)
+    simulation.open_app_bar()
     simulation.render_status_bar()
     with page_panel("Campagnes E1 à E10"):
         tab_experiments.render()
@@ -81,8 +80,8 @@ def application_page(title: str, render_body, next_page: str = None):
     """Bandeau, contenu de la page, lien vers l'étape suivante et barre d'état."""
     from dashboard import simulation
     from dashboard.components import page_panel
-    # Rempli en dernier : il reflète ainsi les réglages saisis dans la page
-    app_bar = st.container(key="app_bar")
+    # Commandes ajoutées en dernier : elles reflètent ainsi les réglages saisis dans la page
+    app_bar = simulation.open_app_bar()
     messages = st.container(key="messages")
     with page_panel(title) if title else st.container():
         render_body()
@@ -90,8 +89,7 @@ def application_page(title: str, render_body, next_page: str = None):
             page = st.session_state[simulation.PAGES_KEY][next_page]
             with st.container(horizontal=True, horizontal_alignment="right"):
                 st.page_link(page, label=f"Étape suivante : {page.title}")
-    with app_bar:
-        action = simulation.render_app_bar()
+    action = simulation.render_commands(app_bar)
     simulation.render_status_bar()
     with messages:
         simulation.run_action(action)
@@ -119,7 +117,8 @@ def _build_navigation():
 # Global error boundary
 # ---------------------------------------------------------------------------
 def _run_dashboard():
-    from dashboard.theme import (apply_theme, render_sidebar_line,
+    from dashboard.model_icon import active_model_label
+    from dashboard.theme import (apply_theme, render_model_selector_icons, render_sidebar_line,
                                  render_sidebar_llm_params, render_sidebar_footer)
     apply_theme()
 
@@ -176,9 +175,10 @@ def _run_dashboard():
                 on_change=_on_model_change,
                 help="Utilisé par le rapport LLM et par l'expérience E10.",
             )
+            render_model_selector_icons(model_ids, current_model)
             if model_locked:
                 st.caption(
-                    f"{model_labels.get(current_model, current_model)} reste gelé jusqu'à la fin "
+                    f"{active_model_label()} reste gelé jusqu'à la fin "
                     "de la campagne."
                 )
 

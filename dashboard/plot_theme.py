@@ -1,6 +1,6 @@
 """
-Aspect des graphiques de la page Résultats : fond clair, ou sombre à la manière
-d'un écran d'instrument, avec ou sans quadrillage. Les figures exportées restent toujours claires.
+Aspect des graphiques de la page Résultats : fond sombre par défaut, à la manière
+d'un écran d'instrument, ou clair, avec ou sans quadrillage. Les figures exportées restent toujours claires.
 """
 
 import plotly.graph_objects as go
@@ -8,7 +8,7 @@ import streamlit as st
 
 THEME_KEY = "plot_theme"
 GRID_KEY = "plot_grid"
-THEMES = {"light": "Clair", "dark": "Sombre"}
+THEMES = {"dark": "Sombre", "light": "Clair"}
 
 SCREEN, PLOT = "#0b1512", "#0e1c18"
 GRID, FRAME, TEXT = "#24493c", "#3d6b5a", "#c4dfd4"
@@ -26,7 +26,7 @@ _DARK_COLORS = {
 
 
 def is_dark() -> bool:
-    return st.session_state.get(THEME_KEY) == "dark"
+    return st.session_state.get(THEME_KEY, "dark") == "dark"
 
 
 def has_grid() -> bool:
@@ -36,7 +36,7 @@ def has_grid() -> bool:
 def theme_selector():
     """Choix du fond, conservé d'une page à l'autre."""
     if THEME_KEY not in st.session_state:
-        st.session_state[THEME_KEY] = "light"
+        st.session_state[THEME_KEY] = "dark"
     st.radio("Fond", options=list(THEMES), format_func=THEMES.get,
              horizontal=True, key=THEME_KEY)
 

@@ -16,6 +16,7 @@ from dashboard import campaign_manager as cm
 from dashboard.branding import APP_NAME, APP_TAGLINE, LOGO_SYMBOL
 from dashboard.formatting import format_cost
 from dashboard.interactive_save import save_interactive_run
+from dashboard.model_icon import with_icon_html
 
 # Pages de l'application, enregistrées par main.py à chaque exécution
 PAGES_KEY = "_pages"
@@ -215,12 +216,17 @@ def _brand_html() -> str:
             f'<div class="brand-tagline">{APP_TAGLINE}</div></div></div>')
 
 
-def render_app_bar(with_actions: bool = True):
-    """Nom du logiciel et commandes. Renvoie "save", "generate", "launch" ou None."""
-    with st.container(horizontal=True, vertical_alignment="center", wrap=False):
-        st.html(_brand_html(), width="stretch")
-        if not with_actions:
-            return None
+def open_app_bar():
+    """Bandeau portant le nom du logiciel. Les commandes y sont ajoutées ensuite."""
+    bar = st.container(key="app_bar").container(horizontal=True, vertical_alignment="center",
+                                                wrap=False)
+    bar.html(_brand_html(), width="stretch")
+    return bar
+
+
+def render_commands(bar):
+    """Commandes du bandeau. Renvoie "save", "generate", "launch" ou None."""
+    with bar:
         reason = launch_blocked_reason()
         can_generate = not (campaign_is_running() or description_is_pending()
                             or network_is_current())
@@ -262,7 +268,7 @@ def render_status_bar():
     cells.append(f"<span>{' et '.join(modes) or 'Aucun régime'}</span>")
     active = get_active_model()
     label = next((m["label"] for m in get_model_catalog() if m["id"] == active), active)
-    cells += [f'<span class="optional">{label}</span>',
+    cells += [f'<span class="optional">{with_icon_html(active, label)}</span>',
               f'<span class="optional">Version {config.CODE_VERSION}</span>']
     st.html(f'<div class="status-bar" role="status">{"".join(cells)}</div>')
 

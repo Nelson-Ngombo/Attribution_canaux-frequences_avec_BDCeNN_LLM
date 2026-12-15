@@ -10,6 +10,8 @@ from html import escape
 
 import streamlit as st
 
+from dashboard.model_icon import icon_uri, with_icon_html
+
 CUSTOM_CSS = """
 <style>
 /* Palette : fenêtre, panneau, arêtes claires et foncées du relief */
@@ -54,6 +56,10 @@ CUSTOM_CSS = """
 .status-bar span {
     display: flex; align-items: center; padding: 0 10px; white-space: nowrap;
     border: 1px solid; border-color: var(--edge) #fff #fff var(--edge);
+}
+.model-icon, [data-testid="stMarkdownContainer"] img:is([alt="Claude"], [alt="Gemini"]) {
+    display: inline-block; width: 1.05em !important; height: 1.05em !important;
+    margin: 0 3px 0 0; vertical-align: -0.16em;
 }
 .status-bar .state { flex: 1; min-width: 0; overflow: hidden; }
 .status-bar .attention { color: var(--warn); font-weight: 600; }
@@ -215,6 +221,21 @@ h1.page-tab {
 }
 .st-key-group_display [data-testid="stSelectbox"] > div { flex: 1; }
 
+/* ---------- Graphiques : les barres montent, puis leurs valeurs apparaissent ---------- */
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes draw-line { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px -10px -10px 0); } }
+.js-plotly-plot .barlayer .point path {
+    transform-box: fill-box; transform-origin: 50% 100%;
+    animation: bar-grow 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+.js-plotly-plot .barlayer .trace:nth-child(2) .point path { animation-delay: 0.25s; }
+.js-plotly-plot .barlayer .point text { animation: fade-in 0.4s ease-out 0.9s backwards; }
+[class*="st-key-conv_"] .scatterlayer, [class*="st-key-overview_conv_"] .scatterlayer {
+    animation: draw-line 1.3s ease-out backwards;
+}
+@media (prefers-reduced-motion: reduce) { .js-plotly-plot * { animation: none !important; } }
+
 /* ---------- Divers ---------- */
 .st-key-modes [data-testid="stCaptionContainer"] { margin: -0.8rem 0 0.2rem 1.55rem; }
 [data-testid="stMetricLabel"] { color: var(--muted) !important; }
@@ -244,7 +265,8 @@ h1.page-tab {
 [data-testid="stStatusWidget"] svg,
 [data-testid="stStatusWidgetRunningIcon"],
 [data-testid="stStatusWidgetRunningManIcon"] { display: none !important; }
-[data-testid="stStatusWidget"] { background: var(--window); }
+/* Bouton Stop au centre du bandeau : il ne recouvre plus les commandes */
+[data-testid="stStatusWidget"] { position: fixed; top: 11px; left: 50%; background: var(--window); }
 
 @media (max-width: 1100px) { .status-bar .optional { display: none; } }
 @media (max-width: 760px) {
@@ -283,6 +305,20 @@ def value_table(rows: list, header: tuple = None, wide: bool = False):
     st.html(f'<table class="value-table{" wide" if wide else ""}">{head}<tbody>{body}</tbody></table>')
 
 
+def render_model_selector_icons(model_ids: list, selected: str):
+    """Symbole du fournisseur dans le sélecteur de modèle et dans sa liste déroulante."""
+    def rule(target, uri, left):
+        return (f"{target} {{ background: url({uri}) no-repeat {left}px center / 16px 16px; "
+                f"padding-left: {left + 22}px !important; }}") if uri else ""
+
+    # La liste s'ouvre hors du widget : repérée par son nombre d'options
+    size = len(model_ids)
+    rules = [rule(f'[role="option"][aria-setsize="{size}"][aria-posinset="{rank}"] > div',
+                  icon_uri(model_id), 8) for rank, model_id in enumerate(model_ids, start=1)]
+    rules.append(rule('.st-key-llm_model_selector [role="group"] input', icon_uri(selected), 8))
+    st.html(f"<style>{''.join(rules)}</style>")
+
+
 def render_sidebar_line(text: str, attention: bool = False):
     """Ligne d'état de la barre latérale ; en rouge si une action est attendue."""
     st.html(f'<div class="side-line{" attention" if attention else ""}">{escape(text)}</div>')
@@ -290,7 +326,7 @@ def render_sidebar_line(text: str, attention: bool = False):
 
 def render_sidebar_llm_params(params: dict):
     """Modèle exact et réglages effectivement transmis à l'API."""
-    rows = [("Modèle", params["model"])]
+    rows = []
     if params.get("provider") == "anthropic":
         # Claude 5.5 : échantillonnage non réglable, seuls les réglages effectifs sont listés
         rows += [
@@ -306,7 +342,8 @@ def render_sidebar_llm_params(params: dict):
                  ("Jetons max.", params["max_output_tokens"])]
     rows += [("Directive", params["directive_version"]),
              ("Audit", params.get("semantic_audit_version", "-"))]
-    value_table([(name, escape(str(value))) for name, value in rows])
+    value_table([("Modèle", with_icon_html(params["model"], escape(params["model"])))]
+                + [(name, escape(str(value))) for name, value in rows])
     st.caption("Ces réglages servent aussi à l'expérience E10.")
 
 

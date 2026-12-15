@@ -91,6 +91,7 @@ BD_CeNN_LLM/
 |   |-- graph_renderer.py            # Graphe du réseau
 |   |-- formatting.py                # Nombres au format français
 |   |-- branding.py                  # Nom et logo du logiciel
+|   |-- model_icon.py                # Symbole Claude ou Gemini près du nom du modèle
 |   |-- toast.py                     # Notifications
 |   |-- interactive_save.py          # Sauvegarde automatique des simulations
 |   |-- assets/                      # Logo et page de l'animation

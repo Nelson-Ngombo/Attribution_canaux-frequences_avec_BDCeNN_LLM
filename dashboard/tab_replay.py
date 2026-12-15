@@ -41,5 +41,5 @@ def render():
                   "reconstitué et vérifié avec l'historique de la simulation."
                   if replay["exact"] else
                   "Les changements sont regroupés par sweep, leur ordre exact n'étant pas disponible.")
-        st.caption(f"Meilleur restart de la simulation. {detail} La vitesse de lecture est sans "
-                   "rapport avec le temps de calcul.")
+        st.caption("Meilleur restart de la simulation",
+                   help=f"{detail} La vitesse de lecture est sans rapport avec le temps de calcul.")

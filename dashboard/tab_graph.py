@@ -127,6 +127,7 @@ def render():
                                            show_only_conflicts=only_conflicts, height="600px"),
                 height=620, scrolling=True,
             )
-        st.caption("Un nœud est une cellule, sa couleur est le canal attribué. Un lien relie deux "
-                   "cellules qui s'interfèrent. Les canaux sont numérotés à partir de 0.")
+        st.caption("Cellules colorées par canal",
+                   help="Un nœud est une cellule, sa couleur est le canal attribué. Un lien relie deux "
+                        "cellules qui s'interfèrent. Les canaux sont numérotés à partir de 0.")
         _render_conflict_list(graph, assignment, mode)

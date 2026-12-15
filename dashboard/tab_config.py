@@ -26,6 +26,7 @@ from dashboard.components import (
     topology_fingerprint,
 )
 from dashboard.formatting import format_number
+from dashboard.model_icon import active_model_label
 from dashboard.plot_theme import has_grid, is_dark
 
 # Trois façons de définir le réseau
@@ -141,12 +142,6 @@ def _edit_extraction():
     st.session_state[simulation.SOURCE_KEY] = simulation.SOURCE_MANUAL
 
 
-def _model_label() -> str:
-    from llm_assistant import get_active_model, get_model_catalog
-    active = get_active_model()
-    return next((m["label"] for m in get_model_catalog() if m["id"] == active), active)
-
-
 def _render_extraction(extraction):
     """Valeurs proposées, avec leur origine et l'extrait qui les justifie."""
     if extraction.warning:
@@ -169,8 +164,9 @@ def _render_extraction(extraction):
     value_table(rows, header=("Paramètre", "Valeur", "Origine", "Passage du texte"), wide=True)
 
     if extraction.raw_response:
-        st.caption(f"Lecture par {extraction.reader} en "
-                   f"{format_number(extraction.seconds, 0)} s, puis contrôle de chaque extrait.")
+        st.caption(f"Lu par {extraction.reader}",
+                   help=f"Lecture en {format_number(extraction.seconds, 0)} s. Chaque valeur est ensuite "
+                        "recherchée dans le texte.")
 
 
 def _render_description():
@@ -187,7 +183,7 @@ def _render_description():
         )
         ready = is_llm_available() and not is_model_locked()
         submitted = st.form_submit_button(
-            f"Analyser avec {_model_label()}" if ready else "Analyser sans LLM")
+            f"Analyser avec {active_model_label()}" if ready else "Analyser sans LLM")
     with st.container(horizontal=True):
         st.button("Utiliser un exemple", key="btn_nl_example", type="tertiary",
                   on_click=_use_example)
@@ -203,7 +199,7 @@ def _render_description():
         else:
             limit = nd.MAX_CALLS * nd.CALL_TIMEOUT_SECONDS
             with st.spinner(f"Lecture de la description, {limit} secondes au plus", show_time=True):
-                sm.set_value("nl_extraction", nd.extract_parameters(text, _model_label()))
+                sm.set_value("nl_extraction", nd.extract_parameters(text, active_model_label()))
 
     extraction = sm.get("nl_extraction")
     if extraction is not None:

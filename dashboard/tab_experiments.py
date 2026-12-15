@@ -22,6 +22,7 @@ import streamlit as st
 
 import config
 from dashboard.formatting import format_number
+from dashboard.model_icon import active_model_label
 from dashboard.theme import group
 from dashboard import toast
 from dashboard.experiment_wrappers import (
@@ -128,22 +129,20 @@ def _render_e10_case_selector(disabled: bool):
                 placeholder="Choisir un ou plusieurs cas",
             )
             st.caption(
-                f"{len(st.session_state[_E10_CASES_KEY])} cas sélectionnés, chacun audité "
-                "sous les deux régimes. Un cas déjà OK avec le même modèle est repris sans "
-                "appel API ; les cas non sélectionnés gardent leur dernier résultat du même "
-                "modèle dans les CSV (sinon NOT_RUN)."
-            )
+                f"{len(st.session_state[_E10_CASES_KEY])} cas sélectionnés, sous les deux régimes",
+                help="Un cas déjà OK avec le même modèle est repris sans appel API. Les cas non "
+                     "sélectionnés gardent leur dernier résultat du même modèle, sinon NOT_RUN.")
 
 
 def _render_e10_model_note():
     """Modèle interrogé par E10, ou clé API manquante."""
-    from llm_assistant import (is_llm_available, get_active_model,
-                               get_model_catalog, get_model_provider)
+    from llm_assistant import is_llm_available, get_active_model, get_model_provider
     active_model = get_active_model()
-    label = next((m["label"] for m in get_model_catalog() if m["id"] == active_model), active_model)
+    label = active_model_label()
     if is_llm_available():
-        st.info(f"E10 interrogera uniquement **{label}**, gelé jusqu'à la fin de la campagne. "
-                "Pour en changer, utilisez la barre latérale avant le lancement.")
+        st.caption(f"E10 interrogera **{label}**",
+                   help="Ce modèle reste gelé jusqu'à la fin de la campagne. Pour en changer, utilisez "
+                        "la barre latérale avant le lancement.")
     else:
         key_name = ("ANTHROPIC_API_KEY" if get_model_provider(active_model) == "anthropic"
                     else "GOOGLE_API_KEY")
@@ -405,10 +404,9 @@ def render():
     campaign_running = campaign is not None and campaign.is_running()
 
     st.caption(
-        "Les expériences du mémoire, exécutées l'une après l'autre en arrière-plan, sur trente "
-        "graines fixes et dans les deux régimes. Relancer une expérience remplace ses fichiers "
-        "dans `results/`."
-    )
+        "Expériences du mémoire",
+        help="Exécutées l'une après l'autre en arrière-plan, sur trente graines fixes et dans les "
+             "deux régimes. Relancer une expérience remplace ses fichiers dans results/.")
     st.space("xsmall")
     with group("Expériences", "experiments"):
         _render_selection_panel(campaign_running)

@@ -10,6 +10,7 @@ from dashboard import session_manager as sm
 from dashboard import toast
 from dashboard.chart_factory import MODE_LABELS
 from dashboard.formatting import format_number, format_percent
+from dashboard.model_icon import active_model_label, with_icon
 from dashboard.components import (
     group,
     empty_state,
@@ -291,7 +292,7 @@ def _render_llm_params(params, case_data):
         from llm_assistant import get_llm_inference_params
         params = get_llm_inference_params()
     st.markdown(
-        f"**Modèle** : `{params['model']}`  \n"
+        f"**Modèle** : {with_icon(params['model'], params['model'])}  \n"
         f"**temperature** = {params['temperature']}, **top_p** = {params['top_p']}, "
         f"**top_k** = {params['top_k']}, **seed** = {params['seed']}  \n"
         f"**max_output_tokens** = {params['max_output_tokens']}  \n"
@@ -340,8 +341,7 @@ def render():
         info_banner("Le BD-CeNN n'a produit aucun résultat.", kind="warning")
         return
 
-    from llm_assistant import (is_llm_available, get_initialization_error, is_model_locked,
-                               get_llm_inference_params)
+    from llm_assistant import (is_llm_available, get_initialization_error, is_model_locked)
     available = is_llm_available()
 
     cols = st.columns([1.2, 1.2, 3], vertical_alignment="bottom")
@@ -353,8 +353,9 @@ def render():
                             disabled=(not available or is_model_locked()))
     with cols[2]:
         if available:
-            st.caption(f"Rédigé par {get_llm_inference_params()['model']} à partir des résultats "
-                       "de la simulation, puis contrôlé valeur par valeur.")
+            st.caption(active_model_label(),
+                       help="Le modèle rédige le rapport à partir des résultats de la simulation. Chaque "
+                            "valeur citée est ensuite contrôlée.")
         elif get_initialization_error():
             st.caption("Le modèle LLM n'est pas disponible. Le détail figure dans la barre latérale.")
         else:

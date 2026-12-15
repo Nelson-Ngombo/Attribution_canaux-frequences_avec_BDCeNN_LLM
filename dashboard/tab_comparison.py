@@ -36,9 +36,9 @@ def render():
     bd_modes = record.solver_results.get("BD-CeNN", {})
     meta = (next(iter(bd_modes.values())).metadata if bd_modes else None) or {}
     restarts = meta.get("num_restarts", config.NUM_RESTARTS)
-    st.caption("En bleu, le meilleur coût de chaque régime. Résultat d'une seule topologie : les "
-               "conclusions du mémoire reposent sur trente. Le temps du BD-CeNN couvre ses "
-               f"{restarts} restarts.")
+    st.caption("En bleu, le meilleur coût de chaque régime.",
+               help="Résultat d'une seule topologie : les conclusions du mémoire reposent sur trente. "
+                    f"Le temps du BD-CeNN couvre ses {restarts} restarts.")
 
     with group("Comparaison par grandeur", "by_metric"):
         metric = st.selectbox("Grandeur", options=list(METRICS), format_func=METRICS.get,
@@ -51,8 +51,8 @@ def render():
         st.space("xsmall")
         with group("Surcoût dû aux canaux adjacents", "delta"):
             st.plotly_chart(themed(figure), width="stretch", key=f"delta_{record.experiment_id}")
-            st.caption("Pour chaque méthode, écart entre son coût en CCI+ACI et son coût en CCI-only. "
-                       "Un pourcentage élevé peut venir d'un très faible coût en CCI-only.")
+            st.caption("Écart entre le coût en CCI+ACI et le coût en CCI-only.",
+                       help="Un pourcentage élevé peut venir d'un très faible coût en CCI-only.")
 
     modes = list(record.metrics.get("BD-CeNN", {}))
     with st.expander("Profil des méthodes sur cinq grandeurs"):
@@ -61,6 +61,6 @@ def render():
             if figure is not None:
                 figure.update_layout(height=400)
                 col.plotly_chart(themed(figure), width="stretch", key=f"radar_{mode}_{record.experiment_id}")
-        st.caption(f"Valeurs ramenées entre 0 et 1 dans chaque régime "
-                   f"({', '.join(MODE_LABELS[m] for m in modes)}) ; 1 désigne la meilleure méthode "
-                   "pour la grandeur.")
+        st.caption("1 désigne la meilleure méthode.",
+                   help="Valeurs ramenées entre 0 et 1 dans chaque régime "
+                        f"({', '.join(MODE_LABELS[m] for m in modes)}).")

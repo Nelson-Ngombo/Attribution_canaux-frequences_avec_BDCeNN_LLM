@@ -319,8 +319,9 @@ def render():
     # 3. Rapports PDF LLM d'Audit (Style E10, Chantier B+C)
     st.space("xsmall")
     with group("Rapport d'audit en PDF", "pdf"):
-        st.caption("Même format que l'expérience E10 : données du cas, prompt, réponse du modèle et "
-                   "contrôles. Disponible une fois le rapport LLM généré.")
+        st.caption("Disponible une fois le rapport LLM généré.",
+                   help="Même format que l'expérience E10 : données du cas, prompt, réponse du modèle et "
+                        "contrôles.")
 
         dl_col7, dl_col8 = st.columns(2)
 
@@ -430,9 +431,7 @@ def render():
     st.space("xsmall")
     with group("Enregistrement sur le disque", "disk"):
 
-        st.caption(
-            "Classe les fichiers de cette simulation dans `results/dashboard_runs/`."
-        )
+        st.caption("Vers `results/dashboard_runs/`")
 
         if st.button("Enregistrer la simulation", icon=":material/save:", key="btn_save_disk"):
             save_to_disk(record)

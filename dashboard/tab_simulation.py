@@ -22,8 +22,7 @@ def _render_modes():
     ):
         if key not in st.session_state:
             st.session_state[key] = sm.get(state_key, True)
-        sm.set_value(state_key, st.checkbox(label, key=key))
-        st.caption(text)
+        sm.set_value(state_key, st.checkbox(label, key=key, help=text))
     if not simulation.requested_modes():
         st.warning("Choisissez au moins un régime.")
 

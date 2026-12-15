@@ -855,8 +855,10 @@ def _classify_sdk_error(error_msg: str) -> str:
     upper = (error_msg or "").upper()
     if "PERDAY" in upper or "PER_DAY" in upper:
         return "QUOTA_DAILY"
-    # Anthropic : crédit prépayé épuisé (erreur 400 « credit balance is too low »)
-    if "CREDIT BALANCE" in upper or "BILLING" in upper:
+    # Anthropic : crédit prépayé épuisé (erreur 400 « credit balance is too low »).
+    # Le 429 de Gemini cite aussi « billing » : c'est une limite par minute, pas un crédit.
+    is_gemini_quota = "RESOURCE_EXHAUSTED" in upper
+    if "CREDIT BALANCE" in upper or ("BILLING" in upper and not is_gemini_quota):
         return "CREDIT_EXHAUSTED"
     if "529" in upper:
         return "UNAVAILABLE"

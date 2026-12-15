@@ -23,13 +23,12 @@ def _render_run_traceability(record):
     meta = (next(iter(bd_modes.values())).metadata if bd_modes else None) or {}
     seed = record.topology.seed
     st.caption(
-        f"Pour reproduire cette simulation : graine de topologie {seed}, "
-        f"graine algorithmique {config.algorithm_seed(seed)}, "
-        f"R = {meta.get('num_restarts', sm.get('num_restarts'))}, "
-        f"P = {config.PATIENCE_SWEEPS}, "
-        f"S = {meta.get('max_sweeps', sm.get('max_iter'))}, "
-        f"code v{config.CODE_VERSION}."
-    )
+        f"Graine {seed}, code v{config.CODE_VERSION}",
+        help="Réglages pour reproduire cette simulation : "
+             f"graine de topologie {seed}, graine algorithmique {config.algorithm_seed(seed)}, "
+             f"R = {meta.get('num_restarts', sm.get('num_restarts'))}, "
+             f"P = {config.PATIENCE_SWEEPS}, "
+             f"S = {meta.get('max_sweeps', sm.get('max_iter'))}.")
 
 
 def render():
@@ -72,7 +71,9 @@ def render():
                 {"label": "Meilleur coût en CCI+ACI", "value": format_cost(bd_results["cci_aci"].cost)},
                 {"label": "Surcoût Δ_ACI", "value": format_percent(record.delta_aci_percent, signed=True)},
             ])
-            st.caption("Chaque coût est celui de l'allocation trouvée par le BD-CeNN dans son propre "
-                       "régime. Δ_ACI = (J_CCI+ACI - J_CCI) / J_CCI, non défini si J_CCI = 0. Il ne mesure pas la robustesse d'une allocation.")
+            st.caption("Δ_ACI = (J_CCI+ACI - J_CCI) / J_CCI",
+                       help="Chaque coût est celui de l'allocation trouvée par le BD-CeNN dans son propre "
+                            "régime. Δ_ACI n'est pas défini si J_CCI = 0 et ne mesure pas la robustesse "
+                            "d'une allocation.")
 
     _render_run_traceability(record)
