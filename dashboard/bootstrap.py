@@ -30,14 +30,14 @@ def generate_topologies(progress_callback: Optional[Callable[[str], None]] = Non
     """
     try:
         if progress_callback:
-            progress_callback("Generation des topologies (30 seeds par scenario)...")
+            progress_callback("Génération des topologies (30 graines par scénario)")
 
         from data_generator import generate_all_scenarios
         generate_all_scenarios()
 
-        return True, f"Topologies generees dans {config.SCENARIOS_FILE.name}"
+        return True, f"Topologies générées dans {config.SCENARIOS_FILE.name}"
     except Exception as e:
-        return False, f"Echec de generation : {type(e).__name__}: {e}"
+        return False, f"Échec de génération : {type(e).__name__}: {e}"
 
 
 def run_tests(progress_callback: Optional[Callable[[str], None]] = None) -> tuple:
@@ -47,7 +47,7 @@ def run_tests(progress_callback: Optional[Callable[[str], None]] = None) -> tupl
     """
     try:
         if progress_callback:
-            progress_callback("Execution des tests unitaires...")
+            progress_callback("Exécution des tests unitaires...")
 
         project_root = Path(__file__).resolve().parent.parent
         result = subprocess.run(
@@ -92,27 +92,27 @@ def render_bootstrap_ui():
         return
 
     with st.status(
-        "Initialisation de l'application BD-CeNN + LLM...",
+        "Première ouverture : préparation des topologies",
         expanded=True,
         state="running",
     ) as status_box:
-        st.write("Etape unique : generation des topologies (30 seeds par scenario S1 a S7)")
+        st.write("Génération de 30 topologies pour chacun des scénarios S1 à S7")
         st.caption(
-            "Cette generation est faite une seule fois. Les topologies sont ensuite "
-            "chargees depuis le fichier JSON pour toutes les experiences."
+            "Cette génération est faite une seule fois. Les topologies sont ensuite "
+            "chargées depuis le fichier JSON pour toutes les expériences."
         )
 
         topo_ok, topo_msg = generate_topologies()
 
         if topo_ok:
-            st.write(f"[OK] {topo_msg}")
+            st.write(topo_msg)
             status_box.update(
-                label="Application prete", state="complete", expanded=False,
+                label="Application prête", state="complete", expanded=False,
             )
         else:
-            st.write(f"[ECHEC] {topo_msg}")
+            st.write(topo_msg)
             status_box.update(
-                label="Initialisation echouee", state="error", expanded=True,
+                label="Initialisation échouée", state="error", expanded=True,
             )
 
     st.session_state["bootstrap_done"] = True
@@ -127,10 +127,10 @@ def render_manual_test_runner_in_sidebar():
     Sidebar-only optional test runner.
     Call this from main.py's sidebar block.
     """
-    with st.expander("Executer les tests unitaires (optionnel)"):
+    with st.expander("Exécuter les tests unitaires (optionnel)"):
         st.caption(
-            "Verifie l'integrite des modules (baselines, solveur, metriques, "
-            "verifieur). Prend environ 30-60 secondes."
+            "Vérifie l'intégrité des modules (baselines, solveur, métriques, "
+            "vérifieur). Prend environ 30-60 secondes."
         )
         if st.button("Lancer pytest", use_container_width=True, key="btn_run_tests_sidebar"):
             with st.spinner("Tests en cours..."):
@@ -139,7 +139,7 @@ def render_manual_test_runner_in_sidebar():
                 st.success(f"Tests OK : {summary}")
                 st.session_state["bootstrap_test_ok"] = True
             else:
-                st.error(f"Tests echoues : {summary}")
+                st.error(f"Tests échoués : {summary}")
                 st.session_state["bootstrap_test_ok"] = False
-            with st.expander("Voir la sortie complete"):
+            with st.expander("Voir la sortie complète"):
                 st.code(output, language="text")

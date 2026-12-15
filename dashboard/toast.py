@@ -1,38 +1,28 @@
 """
-Non-blocking toast notification system for the dashboard.
-Wraps Streamlit's st.toast with categorized presets.
+Notifications brèves et non bloquantes du tableau de bord.
 """
 
 import streamlit as st
 
 
-def success(message: str):
-    """Shows a green success toast."""
+def _show(message: str, fallback):
     try:
-        st.toast(f"[OK] {message}", icon=None)
+        st.toast(message)
     except Exception:
-        st.success(message)
+        fallback(message)
+
+
+def success(message: str):
+    _show(message, st.success)
 
 
 def error(message: str):
-    """Shows a red error toast."""
-    try:
-        st.toast(f"[ERREUR] {message}", icon=None)
-    except Exception:
-        st.error(message)
+    _show(message, st.error)
 
 
 def warning(message: str):
-    """Shows a yellow warning toast."""
-    try:
-        st.toast(f"[ATTENTION] {message}", icon=None)
-    except Exception:
-        st.warning(message)
+    _show(message, st.warning)
 
 
 def info(message: str):
-    """Shows an informational toast."""
-    try:
-        st.toast(f"[INFO] {message}", icon=None)
-    except Exception:
-        st.info(message)
+    _show(message, st.info)

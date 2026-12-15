@@ -127,6 +127,9 @@ figures/
 convergence_*.png
 comparison_*.png
 results/llm_reports/
+# Logo du logiciel, nécessaire au tableau de bord
+!dashboard/assets/*.svg
+!dashboard/assets/*.png
 
 # =============================================================================
 # FICHIERS DE LOGS
@@ -151,7 +154,7 @@ info.txt
 # =============================================================================
 # STREAMLIT
 # =============================================================================
-.streamlit/
+.streamlit/*
 !.streamlit/config.toml
 
 # =============================================================================

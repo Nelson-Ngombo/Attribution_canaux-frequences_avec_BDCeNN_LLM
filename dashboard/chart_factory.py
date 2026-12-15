@@ -10,6 +10,7 @@ import numpy as np
 import plotly.graph_objects as go
 import pandas as pd
 
+from dashboard.formatting import format_cost, format_ms, format_percent
 from data_structures.solver_result import SolverResult
 from data_structures.experiment_record import ExperimentRecord
 
@@ -18,17 +19,27 @@ from data_structures.experiment_record import ExperimentRecord
 # CHART COLOR PALETTES
 # ============================================================================
 
+# Rouge et orange réservés aux conflits dans toute l'interface
 SOLVER_COLORS = {
-    "Random": "#3498db",
-    "Greedy": "#27ae60",
-    "DSATUR": "#e67e22",
-    "BD-CeNN": "#c0392b",
+    "Random": "#6a4ce2",
+    "Greedy": "#f2a600",
+    "DSATUR": "#00b894",
+    "BD-CeNN": "#257de0",
 }
+
+# Notation décimale française et typographie communes à toutes les figures
+BASE_LAYOUT = dict(
+    separators=",\u202f",
+    font=dict(size=13, color="#24292f"),
+    plot_bgcolor="white",
+    bargap=0.35, bargroupgap=0.06,
+)
+LEGEND_TOP = dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
 
 # Couleurs sémantiques par régime (Chantier A)
 MODE_COLORS = {
-    "cci": "#3b82f6",      # Bleu pour CCI-only
-    "cci_aci": "#ef4444",  # Rouge pour CCI+ACI
+    "cci": "#1f4e7d",
+    "cci_aci": "#0b7a6d",
 }
 
 MODE_LABELS = {
@@ -69,13 +80,13 @@ def create_convergence_plot(bd_result: SolverResult, mode: str) -> go.Figure:
             mode="lines+markers",
             line=dict(color=color, width=2.5, shape="hv"),
             marker=dict(size=5),
-            name="J(x) best-so-far",
-            hovertemplate="Sweep %{x}<br>Cout: %{y:.4f}<extra></extra>",
+            name="Meilleur coût",
+            hovertemplate="Sweep %{x}<br>J(x) = %{y:,.2f}<extra></extra>",
         ))
         fig.add_annotation(
             x=len(curve) - 1,
             y=curve[-1],
-            text=f"Final: {curve[-1]:.4f}",
+            text=f"Coût final {format_cost(curve[-1])}",
             showarrow=True,
             arrowhead=2,
             ax=-40, ay=-40,
@@ -86,15 +97,15 @@ def create_convergence_plot(bd_result: SolverResult, mode: str) -> go.Figure:
 
     fig.update_layout(
         title=dict(
-            text=f"Courbe de convergence de l'energie ({MODE_LABELS.get(mode, mode)})",
-            x=0.5, font=dict(size=13),
+            text=f"Convergence du BD-CeNN en régime {MODE_LABELS.get(mode, mode)}",
+            x=0, xanchor="left", font=dict(size=14, color="#1e293b"),
         ),
-        xaxis_title="Indice de balayage global (sweeps cumulatifs)",
-        yaxis_title="Energie globale J(x)",
+        xaxis_title="Sweep",
+        yaxis_title="Meilleur coût J(x)",
         hovermode="x unified",
-        plot_bgcolor="white",
+        **BASE_LAYOUT,
         height=450,
-        margin=dict(l=60, r=30, t=60, b=50),
+        margin=dict(l=60, r=30, t=80, b=50),
         xaxis=dict(showgrid=True, gridcolor="#eeeeee"),
         yaxis=dict(showgrid=True, gridcolor="#eeeeee"),
         transition_duration=400,
@@ -125,21 +136,21 @@ def create_dual_convergence_plot(
             line=dict(color=MODE_COLORS[mode], width=2.5, shape="hv"),
             marker=dict(size=4),
             name=MODE_LABELS[mode],
-            hovertemplate=f"{MODE_LABELS[mode]}<br>Sweep %{{x}}<br>Cout %{{y:.4f}}<extra></extra>",
+            hovertemplate=f"{MODE_LABELS[mode]}<br>J(x) = %{{y:,.2f}}<extra></extra>",
         ))
 
     fig.update_layout(
         title=dict(
-            text="Convergence BD-CeNN : CCI-only vs CCI+ACI",
-            x=0.5, font=dict(size=13),
+            text="Convergence du BD-CeNN selon le régime",
+            x=0, xanchor="left", font=dict(size=14, color="#1e293b"),
         ),
-        xaxis_title="Indice de balayage global (sweeps)",
-        yaxis_title="Energie globale J(x)",
+        xaxis_title="Sweep",
+        yaxis_title="Meilleur coût J(x)",
         hovermode="x unified",
-        plot_bgcolor="white",
+        **BASE_LAYOUT,
         height=450,
-        legend=dict(x=0.75, y=0.95, bgcolor="rgba(255,255,255,0.9)"),
-        margin=dict(l=60, r=30, t=60, b=50),
+        legend=LEGEND_TOP,
+        margin=dict(l=60, r=30, t=80, b=50),
         xaxis=dict(showgrid=True, gridcolor="#eeeeee"),
         yaxis=dict(showgrid=True, gridcolor="#eeeeee"),
         transition_duration=400,
@@ -162,13 +173,13 @@ def create_comparison_bar_chart(
     Chantier D : Remplacement de wall_time par n_sweeps.
     """
     metric_labels = {
-        "cost": "Cout J(x)",
+        "cost": "Coût J(x)",
         "conflicts_cci": "Conflits co-canal C_CCI",
         "conflicts_aci": "Conflits adjacents C_ACI",
         "conflicts_total": "Conflits totaux C_total",
-        "used_channels": "Canaux utilises",
-        "wall_time_seconds": "Temps de calcul t_exec (ms)",
-        "n_sweeps": "Nombre de balayages (sweeps)",
+        "used_channels": "Canaux utilisés K_used",
+        "wall_time_seconds": "Temps T (ms)",
+        "n_sweeps": "Sweeps effectués",
     }
     ylabel = metric_labels.get(metric, metric)
 
@@ -207,13 +218,8 @@ def create_comparison_bar_chart(
         if not mode_present:
             continue
 
-        # Temps en ms à quatre décimales, coût à deux décimales
-        value_format = {"cost": "{:.2f}", "wall_time_seconds": "{:.4f}"}.get(metric)
-        text_labels = [
-            value_format.format(v) if value_format and isinstance(v, float)
-            else str(int(v)) if isinstance(v, (int, float)) else str(v)
-            for v in values
-        ]
+        text_labels = [format_ms(v / 1e3) if metric == "wall_time_seconds" else format_cost(v)
+                       for v in values]
 
         fig.add_trace(go.Bar(
             x=solvers,
@@ -222,21 +228,21 @@ def create_comparison_bar_chart(
             marker_color=MODE_COLORS[mode],
             text=text_labels,
             textposition="outside",
-            hovertemplate=f"{MODE_LABELS[mode]}<br>Solveur: %{{x}}<br>{ylabel}: %{{y}}<extra></extra>",
+            hovertemplate=f"{MODE_LABELS[mode]}<br>%{{x}}<br>{ylabel} : %{{text}}<extra></extra>",
         ))
 
     fig.update_layout(
         title=dict(
-            text=f"{ylabel} par solveur et mode d'interference",
-            x=0.5, font=dict(size=13),
+            text=f"{ylabel} selon la méthode et le régime",
+            x=0, xanchor="left", font=dict(size=14, color="#1e293b"),
         ),
-        xaxis_title="Solveur",
+        xaxis_title=None,
         yaxis_title=ylabel,
         barmode="group",
-        plot_bgcolor="white",
+        **BASE_LAYOUT,
         height=500,
-        legend=dict(x=0.75, y=1.0, bgcolor="rgba(255,255,255,0.9)"),
-        margin=dict(l=60, r=30, t=60, b=50),
+        legend=LEGEND_TOP,
+        margin=dict(l=60, r=30, t=80, b=50),
         xaxis=dict(showgrid=False),
         yaxis=dict(showgrid=True, gridcolor="#eeeeee"),
         transition_duration=500,
@@ -244,7 +250,7 @@ def create_comparison_bar_chart(
 
     if not any_data:
         fig.add_annotation(
-            text="Aucun resultat disponible pour generer l'analyse comparative.",
+            text="Aucun résultat disponible pour générer l'analyse comparative.",
             x=0.5, y=0.5, xref="paper", yref="paper",
             showarrow=False, font=dict(size=14, color="#888888"),
         )
@@ -279,29 +285,29 @@ def create_delta_aci_chart(record: ExperimentRecord) -> Optional[go.Figure]:
     if not valid_solvers and not undefined_solvers:
         return None
 
-    colors = [SOLVER_COLORS.get(s, "#7f7f7f") for s in valid_solvers]
+    colors = ["#257de0" if s == "BD-CeNN" else "#94a3b8" for s in valid_solvers]
 
     fig = go.Figure(data=[
         go.Bar(
             x=valid_solvers,
             y=deltas,
             marker_color=colors,
-            text=[f"{d:+.1f} %" for d in deltas],
+            text=[format_percent(d, signed=True) for d in deltas],
             textposition="outside",
-            hovertemplate="%{x}<br>Delta_ACI: %{y:.2f}%<extra></extra>",
+            hovertemplate="%{x}<br>%{text}<extra></extra>",
         )
     ])
 
     fig.update_layout(
         title=dict(
-            text="Delta_ACI : degradation du cout en regime adjacent",
-            x=0.5, font=dict(size=13),
+            text="Surcoût Δ_ACI entre CCI-only et CCI+ACI",
+            x=0, xanchor="left", font=dict(size=14, color="#1e293b"),
         ),
-        xaxis_title="Solveur",
-        yaxis_title="Delta_ACI (%)",
-        plot_bgcolor="white",
+        xaxis_title=None,
+        yaxis_title="Δ_ACI (%)",
+        **BASE_LAYOUT,
         height=450,
-        margin=dict(l=60, r=30, t=60, b=50),
+        margin=dict(l=60, r=30, t=80, b=50),
         xaxis=dict(showgrid=False),
         yaxis=dict(showgrid=True, gridcolor="#eeeeee"),
         transition_duration=500,
@@ -331,8 +337,7 @@ def create_radar_chart(record: ExperimentRecord, mode: str) -> Optional[go.Figur
     solvers = ["Random", "Greedy", "DSATUR", "BD-CeNN"]
     
     # Axes du radar (Chantiers A & D)
-    metrics_keys = ["cost", "n_conflicts_cci", "n_conflicts_aci", "wall_time_seconds", "n_sweeps"]
-    metrics_labels = ["Cout", "Conflits CCI", "Conflits ACI", "Temps calcul", "Sweeps"]
+    metrics_labels = ["Coût", "Conflits co-canal", "Conflits adjacents", "Temps", "Sweeps"]
 
     matrix = []
     valid_solvers = []
@@ -386,8 +391,8 @@ def create_radar_chart(record: ExperimentRecord, mode: str) -> Optional[go.Figur
 
     fig.update_layout(
         title=dict(
-            text=f"Empreinte comportementale ({MODE_LABELS.get(mode, mode)})",
-            x=0.5, font=dict(size=13),
+            text=f"Profil normalisé en régime {MODE_LABELS.get(mode, mode)} (1 = meilleure valeur)",
+            x=0, xanchor="left", font=dict(size=14, color="#1e293b"),
         ),
         polar=dict(
             radialaxis=dict(visible=True, range=[0, 1]),
@@ -409,18 +414,18 @@ def create_weight_matrix_heatmap(W: np.ndarray) -> go.Figure:
     """Rend la carte thermique d'intensité W."""
     fig = go.Figure(data=go.Heatmap(
         z=W,
-        colorscale="Reds",
+        colorscale="Blues",
         zmin=0,
         zmax=max(4, float(W.max()) if W.size > 0 else 4),
-        hovertemplate="Cellule i: %{y}<br>Cellule j: %{x}<br>W_ij = %{z}<extra></extra>",
+        hovertemplate="Cellule i = %{y}<br>Cellule j = %{x}<br>W_ij = %{z}<extra></extra>",
         colorbar=dict(title="Poids"),
     ))
     fig.update_layout(
-        title=dict(text="Intensite des couplages geographiques W_ij", x=0.5, font=dict(size=13)),
+        title=dict(text="Poids d'interférence W_ij", x=0, xanchor="left", font=dict(size=14, color="#1e293b")),
         xaxis_title="Cellule j",
         yaxis_title="Cellule i",
         height=500,
-        margin=dict(l=60, r=30, t=60, b=50),
+        margin=dict(l=60, r=30, t=80, b=50),
         yaxis=dict(autorange="reversed"),
         transition_duration=300,
     )
@@ -453,13 +458,13 @@ def create_channel_matrix_heatmap(M: np.ndarray) -> go.Figure:
         texttemplate="%{text}",
         textfont={"size": 10},
         hovertemplate="Canal i : %{y}<br>Canal j : %{x}<br>M_ij = %{z:.2f}<extra></extra>",
-        colorbar=dict(title="Attenuation"),
+        colorbar=dict(title="Poids"),
     ))
     fig.update_layout(
         title=dict(
-            text="Matrice d'interference inter-canaux M<br>"
-                 "<sub>alpha = 0,5, cutoff = 2</sub>",
-            x=0.5, font=dict(size=13),
+            text="Poids spectral M_kl<br>"
+                 "<sub>α = 0,5 et cutoff = 2</sub>",
+            x=0, xanchor="left", font=dict(size=14, color="#1e293b"),
         ),
         xaxis_title="Canal j",
         yaxis_title="Canal i",
@@ -475,7 +480,8 @@ def create_channel_matrix_heatmap(M: np.ndarray) -> go.Figure:
 
 def build_metrics_dataframe(record: ExperimentRecord):
     """
-    Rend la table condensée pour l'onglet de comparaison.
+    Table des métriques destinée aux exports CSV : valeurs complètes, en-têtes
+    sans accents. L'affichage passe par build_display_table.
     """
     rows = []
     for solver_name, modes in record.metrics.items():
@@ -498,3 +504,40 @@ def build_metrics_dataframe(record: ExperimentRecord):
             "Canaux utilises", "Temps t_exec (ms)", "Sweeps de convergence"
         ])
     return pd.DataFrame(rows)
+
+
+def build_display_table(record: ExperimentRecord):
+    """
+    Table affichée : une ligne par régime et par méthode, nombres mis en forme,
+    meilleur coût de chaque régime surligné.
+    """
+    order = ["BD-CeNN", "DSATUR", "Greedy", "Random"]
+    rows, best_rows = [], set()
+    for mode in ("cci", "cci_aci"):
+        present = [(name, record.metrics[name][mode]) for name in order
+                   if mode in record.metrics.get(name, {})]
+        if not present:
+            continue
+        best_cost = min(mr.cost for _, mr in present)
+        for name, mr in present:
+            if abs(mr.cost - best_cost) < 1e-9:
+                best_rows.add(len(rows))
+            rows.append({
+                "Régime": MODE_LABELS[mode],
+                "Méthode": name,
+                "Coût J(x)": format_cost(mr.cost),
+                "C_CCI": str(int(mr.n_conflicts_cci)),
+                "C_ACI": str(int(mr.n_conflicts_aci)),
+                "C_tot": str(int(mr.n_conflicts_total)),
+                "K_used": str(int(mr.used_channels)),
+                "Temps T": format_ms(mr.wall_time_seconds),
+                "Sweeps": str(int(mr.n_sweeps)) if mr.n_sweeps > 0 else "sans objet",
+            })
+    table = pd.DataFrame(rows)
+
+    def _highlight(row):
+        style = ("background-color: #dbe7f3; font-weight: 600"
+                 if row.name in best_rows else "")
+        return [style if col in ("Méthode", "Coût J(x)") else "" for col in row.index]
+
+    return table.style.apply(_highlight, axis=1)

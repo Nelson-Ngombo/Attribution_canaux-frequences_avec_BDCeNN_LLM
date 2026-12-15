@@ -1,5 +1,5 @@
 """
-Tab 6: Interactive Campaign Runner for experiments E1 to E10.
+Campaign workspace: interactive runner for experiments E1 to E10.
 
 Allows the user to:
     - Browse experiment cards with full metadata
@@ -13,13 +13,16 @@ All experiments preserve their original 30-seed reproducibility.
 Runs are serial (never parallel) to avoid np.random.seed contamination.
 """
 
+import json
 import time
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
 
 import config
-from dashboard.theme import section_title, status_badge, mode_tag
+from dashboard.formatting import format_number
+from dashboard.theme import group
 from dashboard import toast
 from dashboard.experiment_wrappers import (
     list_experiments,
@@ -29,28 +32,32 @@ from dashboard.experiment_wrappers import (
 from dashboard import campaign_manager as cm
 
 
+# Largeurs communes à l'en-tête et aux lignes du tableau des expériences
+_ROW_WIDTHS = [0.35, 0.6, 3.7, 1.6, 2.5, 1.35]
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
 def _format_duration(seconds: float) -> str:
     if seconds < 60:
-        return f"{seconds:.1f}s"
+        return f"{format_number(seconds, 1)} s"
     minutes = int(seconds // 60)
     remainder = int(seconds % 60)
-    return f"{minutes}m {remainder}s"
+    return f"{minutes} min {remainder:02d} s"
 
 
 def _get_state_badge(state: str) -> str:
     mapping = {
-        "idle": ("EN ATTENTE", "neutral"),
-        "running": ("EN COURS", "info"),
-        "done": ("TERMINEE", "success"),
-        "aborted": ("ANNULEE", "warning"),
-        "failed": ("ECHOUEE", "danger"),
+        "idle": ("En attente", "gray"),
+        "running": ("En cours", "blue"),
+        "done": ("Terminée", "green"),
+        "aborted": ("Annulée", "orange"),
+        "failed": ("Échouée", "red"),
     }
-    label, kind = mapping.get(state, (state.upper(), "neutral"))
-    return status_badge(label, kind=kind)
+    label, kind = mapping.get(state, (state, "gray"))
+    return f":{kind}[**{label}**]"
 
 
 def _initialize_selection_state():
@@ -100,9 +107,9 @@ def _render_e10_case_selector(disabled: bool):
         st.session_state[_E10_CASES_KEY] = []
 
     with st.container(border=True):
-        st.markdown("**Cas E10 a auditer**")
+        st.markdown("**Cas E10 à auditer**")
         st.radio(
-            "Portee de l'audit E10",
+            "Portée de l'audit E10",
             options=["all", "subset"],
             format_func=lambda scope: (f"Tous les cas ({len(cases)})" if scope == "all"
                                        else "Choisir des cas"),
@@ -113,7 +120,7 @@ def _render_e10_case_selector(disabled: bool):
         )
         if st.session_state[_E10_SCOPE_KEY] == "subset":
             st.multiselect(
-                "Cas a auditer",
+                "Cas à auditer",
                 options=list(labels),
                 format_func=lambda case_id: labels.get(case_id, case_id),
                 key=_E10_CASES_KEY,
@@ -121,100 +128,89 @@ def _render_e10_case_selector(disabled: bool):
                 placeholder="Choisir un ou plusieurs cas",
             )
             st.caption(
-                f"{len(st.session_state[_E10_CASES_KEY])} cas selectionne(s), chacun audite "
-                "sous les deux regimes. Un cas deja OK avec le meme modele est repris sans "
-                "appel API ; les cas non selectionnes gardent leur dernier resultat du meme "
-                "modele dans les CSV (sinon NOT_RUN)."
+                f"{len(st.session_state[_E10_CASES_KEY])} cas sélectionnés, chacun audité "
+                "sous les deux régimes. Un cas déjà OK avec le même modèle est repris sans "
+                "appel API ; les cas non sélectionnés gardent leur dernier résultat du même "
+                "modèle dans les CSV (sinon NOT_RUN)."
             )
+
+
+def _render_e10_model_note():
+    """Modèle interrogé par E10, ou clé API manquante."""
+    from llm_assistant import (is_llm_available, get_active_model,
+                               get_model_catalog, get_model_provider)
+    active_model = get_active_model()
+    label = next((m["label"] for m in get_model_catalog() if m["id"] == active_model), active_model)
+    if is_llm_available():
+        st.info(f"E10 interrogera uniquement **{label}**, gelé jusqu'à la fin de la campagne. "
+                "Pour en changer, utilisez la barre latérale avant le lancement.")
+    else:
+        key_name = ("ANTHROPIC_API_KEY" if get_model_provider(active_model) == "anthropic"
+                    else "GOOGLE_API_KEY")
+        st.warning(f"E10 a besoin de {label}, qui n'est pas disponible. Vérifiez la clé {key_name} "
+                   "dans le fichier .env. Les expériences E1 à E9 fonctionnent sans LLM.")
 
 
 # ---------------------------------------------------------------------------
 # UI sub-panels
 # ---------------------------------------------------------------------------
 
-def _render_experiment_card(code: str, meta: dict, disabled: bool):
-    """Renders a single experiment card with a checkbox."""
-    with st.container():
-        st.markdown('<div class="experiment-card">', unsafe_allow_html=True)
+def _last_run(code: str) -> str:
+    """Date et version du dernier lancement, lues dans run_metadata.json."""
+    paths = [path for path in (Path(config.CSV_DIR) / code).glob("*/run_metadata.json")]
+    if not paths:
+        return "jamais"
+    latest = max(paths, key=lambda path: path.stat().st_mtime)
+    date = datetime.fromtimestamp(latest.stat().st_mtime)
+    try:
+        version = json.loads(latest.read_text(encoding="utf-8")).get("code_version")
+    except (OSError, ValueError):
+        version = None
+    return f"{date:%d/%m/%Y %H:%M}" + (f" (v{version})" if version else "")
 
-        col_check, col_info = st.columns([0.08, 0.92])
 
-        with col_check:
-            key = f"exp_selected_{code}"
-            checked = st.checkbox(
-                label=f"select_{code}",
-                value=st.session_state.get(key, False),
-                key=key,
-                disabled=disabled,
-                label_visibility="collapsed",
-            )
-
-        with col_info:
-            # Header line: code + title + mode tags
-            tags_html = ""
-            if meta.get("supports_cci"):
-                tags_html += mode_tag("cci")
-            if meta.get("supports_aci"):
-                tags_html += mode_tag("cci_aci")
-
-            st.markdown(
-                f'<span class="experiment-card-code">{code}</span>'
-                f'<strong>{meta["title"]}</strong>'
-                f'&nbsp;&nbsp;{tags_html}',
-                unsafe_allow_html=True,
-            )
-
-            st.caption(meta["description"])
-
-            info_cols = st.columns(4)
-            info_cols[0].caption(f"**Scenario** : {meta['scenario']}")
-            info_cols[1].caption(f"**Seeds** : {meta['seeds_used']}")
-            info_cols[2].caption(f"**Duree estimee** : {meta['estimated_time']}")
-            info_cols[3].caption(f"**Sortie** : `{meta['outputs_dir']}`")
-
-        st.markdown('</div>', unsafe_allow_html=True)
+def _render_experiment_row(code: str, meta: dict, disabled: bool):
+    """Une ligne par expérience : choix, titre, durée, dernier lancement, détails."""
+    cols = st.columns(_ROW_WIDTHS, vertical_alignment="center")
+    with cols[0]:
+        st.checkbox(f"Sélectionner {code}", key=f"exp_selected_{code}", disabled=disabled,
+                    label_visibility="collapsed")
+    cols[1].markdown(f"**{code}**")
+    cols[2].markdown(meta["title"])
+    cols[3].markdown(meta["estimated_time"])
+    cols[4].markdown(_last_run(code))
+    with cols[5].popover("Détails", width="stretch"):
+        st.markdown(meta["description"])
+        st.markdown(f"**Scénario** : {meta['scenario']}  \n"
+                    f"**Graines** : {meta['seeds_used']}  \n"
+                    f"**Résultats** : {meta['outputs_dir']}")
 
 
 def _render_selection_panel(campaign_running: bool):
-    """Renders the top control panel for selecting and launching."""
-    st.markdown("### Selection des experiences a lancer")
+    """Sélection rapide et nombre d'expériences choisies."""
+    def _select(codes):
+        for code in list_experiments():
+            st.session_state[f"exp_selected_{code}"] = code in codes
 
-    ctrl_cols = st.columns([1, 1, 1, 2])
-
-    with ctrl_cols[0]:
-        if st.button("Tout selectionner", use_container_width=True, disabled=campaign_running):
-            for code in list_experiments():
-                st.session_state[f"exp_selected_{code}"] = True
-            st.rerun()
-
-    with ctrl_cols[1]:
-        if st.button("Tout deselectionner", use_container_width=True, disabled=campaign_running):
-            for code in list_experiments():
-                st.session_state[f"exp_selected_{code}"] = False
-            st.rerun()
-
-    with ctrl_cols[2]:
-        light_selection = ["E1", "E3", "E5"]
-        if st.button("Selection legere (E1+E3+E5)", use_container_width=True, disabled=campaign_running):
-            for code in list_experiments():
-                st.session_state[f"exp_selected_{code}"] = code in light_selection
-            st.rerun()
-
-    with ctrl_cols[3]:
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.button("Tout sélectionner", disabled=campaign_running, key="btn_select_all",
+                  on_click=_select, args=(list_experiments(),))
+        st.button("Tout désélectionner", disabled=campaign_running, key="btn_select_none",
+                  on_click=_select, args=([],))
         selected = _get_selected_codes()
-        st.markdown(
-            f"**{len(selected)}** experience(s) selectionnee(s) : "
-            f"`{', '.join(selected) if selected else 'aucune'}`"
-        )
+        if not selected:
+            st.caption("Aucune expérience sélectionnée")
+        else:
+            plural = "s" if len(selected) > 1 else ""
+            st.caption(f"{len(selected)} expérience{plural} sélectionnée{plural} : "
+                       + ", ".join(selected))
 
 
 def _render_launch_bar(campaign_running: bool):
     """Renders the launch/cancel action bar."""
     selected = _get_selected_codes()
 
-    st.divider()
-
-    launch_cols = st.columns([1, 1, 3])
+    launch_cols = st.columns([1.2, 1.2, 3], vertical_alignment="center")
 
     with launch_cols[0]:
         from llm_assistant import is_llm_available
@@ -225,16 +221,17 @@ def _render_launch_bar(campaign_running: bool):
         launch_disabled = (campaign_running or len(selected) == 0
                            or e10_blocked or e10_empty)
         if st.button(
-            "Lancer la campagne selectionnee",
+            "Lancer la campagne",
             type="primary",
             use_container_width=True,
+            key="btn_launch_campaign",
             disabled=launch_disabled,
         ):
             try:
                 options = {"E10": {"case_ids": e10_case_ids}} if e10_case_ids else None
                 cm.start_new_campaign(selected, options_by_code=options)
                 cases_note = f" (E10 : {', '.join(e10_case_ids)})" if e10_case_ids else ""
-                toast.success(f"Campagne lancee : {', '.join(selected)}{cases_note}")
+                toast.success(f"Campagne lancée : {', '.join(selected)}{cases_note}")
                 time.sleep(0.5)
                 st.rerun()
             except RuntimeError as e:
@@ -252,17 +249,17 @@ def _render_launch_bar(campaign_running: bool):
                 campaign = cm.get_current_campaign()
                 if campaign:
                     campaign.request_stop()
-                    toast.warning("Annulation demandee. L'experience en cours va se terminer.")
+                    toast.warning("Annulation demandée. L'expérience en cours va se terminer.")
 
     with launch_cols[2]:
         if launch_disabled and not campaign_running:
             if not selected:
-                st.caption("Selectionnez au moins une experience pour activer le bouton.")
+                st.caption("Sélectionnez au moins une expérience pour activer le bouton.")
             elif e10_empty:
-                st.caption("Choisissez au moins un cas E10, ou revenez a Tous les cas.")
+                st.caption("Choisissez au moins un cas E10, ou revenez à « Tous les cas ».")
             else:
-                st.caption("E10 est selectionnee mais le modele LLM n'est pas disponible. "
-                           "Verifiez l'etat du modele et la cle API dans la barre laterale.")
+                st.caption("E10 est sélectionnée mais le modèle LLM n'est pas disponible. "
+                           "Vérifiez l'état du modèle et la clé API dans la barre latérale.")
 
 
 def _render_monitoring_panel():
@@ -274,53 +271,51 @@ def _render_monitoring_panel():
     snapshot = campaign.get_snapshot()
     state = snapshot["state"]
 
-    st.markdown("### Suivi de la campagne")
-
     # Header row: badge + info
     header_cols = st.columns([1, 2, 2])
     with header_cols[0]:
-        st.markdown(_get_state_badge(state), unsafe_allow_html=True)
+        st.markdown(_get_state_badge(state))
     with header_cols[1]:
-        st.metric("Duree ecoulee", _format_duration(snapshot["elapsed_seconds"]))
+        st.metric("Durée écoulée", _format_duration(snapshot["elapsed_seconds"]))
     with header_cols[2]:
         codes_str = ", ".join(snapshot["codes"])
-        model_note = f" | **Modele LLM** : {snapshot['llm_model']}" if snapshot.get("llm_model") else ""
+        model_note = f"  \n**Modèle LLM** : {snapshot['llm_model']}" if snapshot.get("llm_model") else ""
         e10_ids = (snapshot.get("options_by_code") or {}).get("E10", {}).get("case_ids")
-        cases_note = f" | **Cas E10** : {', '.join(e10_ids)}" if e10_ids else ""
-        st.caption(f"**Experiences** : {codes_str}{model_note}{cases_note}")
+        cases_note = f"  \n**Cas E10** : {', '.join(e10_ids)}" if e10_ids else ""
+        st.caption(f"**Expériences** : {codes_str}{model_note}{cases_note}")
 
     # Summary if finished
     summary = snapshot.get("summary")
     if summary:
         sum_cols = st.columns(4)
         sum_cols[0].metric("Total", summary["total"])
-        sum_cols[1].metric("Reussies", summary["succeeded"])
-        sum_cols[2].metric("Echouees", summary["failed"])
-        sum_cols[3].metric("Duree totale", _format_duration(summary["total_duration_seconds"]))
+        sum_cols[1].metric("Réussies", summary["succeeded"])
+        sum_cols[2].metric("Échouées", summary["failed"])
+        sum_cols[3].metric("Durée totale", _format_duration(summary["total_duration_seconds"]))
 
         # Per-experiment breakdown
         if summary.get("per_experiment"):
-            with st.expander("Detail par experience", expanded=(state != "done")):
+            with st.expander("Détail par expérience", expanded=(state != "done")):
                 import pandas as pd
                 rows = []
                 for res in summary["per_experiment"]:
                     rows.append({
                         "Code": res["code"],
-                        "Statut": "OK" if res["success"] else "ECHEC",
-                        "Duree": _format_duration(res["duration_seconds"]),
-                        "Erreur": res.get("error") or "-",
+                        "Statut": "Réussie" if res["success"] else "Échouée",
+                        "Durée": _format_duration(res["duration_seconds"]),
+                        "Erreur": res.get("error") or "aucune",
                     })
                 df = pd.DataFrame(rows)
                 st.dataframe(df, use_container_width=True, hide_index=True)
 
         if summary.get("fatal_error"):
-            with st.expander("Erreur fatale (traceback)"):
+            with st.expander("Détails techniques de l'erreur"):
                 st.code(summary.get("traceback", summary["fatal_error"]))
 
     # Live logs
-    st.markdown("#### Console de sortie (temps reel)")
+    st.markdown("**Journal d'exécution**")
     logs = campaign.get_logs(tail=200)
-    log_text = "\n".join(logs) if logs else "(aucun log pour le moment)"
+    log_text = "\n".join(logs) if logs else "Aucun message pour le moment."
     st.markdown(
         f'<div class="log-console">{log_text}</div>',
         unsafe_allow_html=True,
@@ -328,14 +323,13 @@ def _render_monitoring_panel():
 
     # Actions after completion
     if state in ("done", "aborted", "failed"):
-        st.divider()
         action_cols = st.columns([1, 1, 3])
         with action_cols[0]:
             if st.button("Fermer ce suivi", use_container_width=True):
                 cm.clear_finished_campaign()
                 st.rerun()
         with action_cols[1]:
-            if st.button("Voir les fichiers generes", use_container_width=True):
+            if st.button("Voir les fichiers", use_container_width=True):
                 st.session_state["show_outputs_browser"] = True
                 st.rerun()
 
@@ -345,7 +339,7 @@ def _render_outputs_browser():
     if not st.session_state.get("show_outputs_browser", False):
         return
 
-    st.markdown("### Fichiers generes")
+    st.markdown("**Fichiers générés**")
 
     results_dir = config.RESULTS_DIR
     if not results_dir.exists():
@@ -365,10 +359,10 @@ def _render_outputs_browser():
             grouped.setdefault(str(group_key), []).append(str(rel))
 
     if not grouped:
-        st.info("Aucun fichier trouve dans results/.")
+        st.info("Aucun fichier trouvé dans results/.")
     else:
-        for group, files in sorted(grouped.items()):
-            with st.expander(f"{group} ({len(files)} fichiers)"):
+        for folder, files in sorted(grouped.items()):
+            with st.expander(f"{folder} ({len(files)} fichiers)"):
                 for f in sorted(files)[:100]:
                     st.code(f)
                 if len(files) > 100:
@@ -402,68 +396,43 @@ def render():
     """Main tab entrypoint."""
     _initialize_selection_state()
 
-    st.header("Campagnes d'experiences E1 - E10")
-
-    st.caption(
-        "Lancez une ou plusieurs experiences en tache de fond. Les experiences "
-        "sont executees en serie pour preserver la reproductibilite (30 seeds "
-        "fixes par experience). Les resultats sont sauvegardes dans les dossiers "
-        "`results/csv/` et `results/figures/` avec separation stricte "
-        "co-canal / adjacent."
-    )
-
     # Prerequisites check
-    scenarios_ok = Path(config.SCENARIOS_FILE).exists()
-    if not scenarios_ok:
-        st.error(
-            f"Le fichier {config.SCENARIOS_FILE.name} est manquant. "
-            f"Regenerez les topologies via le bouton de la sidebar avant de "
-            f"lancer une campagne."
-        )
+    if not Path(config.SCENARIOS_FILE).exists():
+        st.error("Les topologies des campagnes sont absentes. Régénérez-les depuis la barre latérale.")
         return
 
     campaign = cm.get_current_campaign()
     campaign_running = campaign is not None and campaign.is_running()
 
-    # Warning for E10 (needs LLM)
-    from llm_assistant import (is_llm_available, get_active_model,
-                               get_model_catalog, get_model_provider)
-    active_model = get_active_model()
-    model_label = next((m["label"] for m in get_model_catalog()
-                        if m["id"] == active_model), active_model)
-    if not is_llm_available():
-        key_name = ("ANTHROPIC_API_KEY" if get_model_provider(active_model) == "anthropic"
-                    else "GOOGLE_API_KEY")
-        st.info(
-            f"L'experience E10 (audit LLM) utilisera le modele {model_label} et necessite "
-            f"une cle {key_name} valide. Les autres experiences (E1-E9) fonctionnent sans LLM."
-        )
-    else:
-        st.caption(
-            f"E10 utilisera uniquement le modele {model_label}. Il reste gele jusqu'a la "
-            "fin de la campagne ; pour en changer, attendez la fin ou choisissez-le avant le lancement."
-        )
+    st.caption(
+        "Les expériences du mémoire, exécutées l'une après l'autre en arrière-plan, sur trente "
+        "graines fixes et dans les deux régimes. Relancer une expérience remplace ses fichiers "
+        "dans `results/`."
+    )
+    st.space("xsmall")
+    with group("Expériences", "experiments"):
+        _render_selection_panel(campaign_running)
 
-    # Section 1: Selection panel
-    section_title("Selection")
-    _render_selection_panel(campaign_running)
+        with st.container(border=True, gap="xsmall", key="experiment_table"):
+            header = st.columns(_ROW_WIDTHS, vertical_alignment="center")
+            for col, label in zip(header[2:5], ("Expérience", "Durée estimée", "Dernier lancement")):
+                col.caption(label)
+            for code in list_experiments():
+                _render_experiment_row(code, get_experiment_metadata(code), campaign_running)
 
-    # Section 2: Experiment cards
-    for code in list_experiments():
-        meta = get_experiment_metadata(code)
-        _render_experiment_card(code, meta, disabled=campaign_running)
-        # Menu des cas, visible uniquement lorsque E10 est cochée
-        if code == "E10" and st.session_state.get("exp_selected_E10", False):
+        # Réglages propres à E10, visibles uniquement lorsqu'elle est cochée
+        if st.session_state.get("exp_selected_E10", False):
+            _render_e10_model_note()
             _render_e10_case_selector(disabled=campaign_running)
 
-    # Section 3: Launch bar
-    _render_launch_bar(campaign_running)
+        # Section 3: Launch bar
+        _render_launch_bar(campaign_running)
 
     # Section 4: Monitoring panel (only if campaign exists)
     if campaign is not None:
-        st.divider()
-        section_title("Suivi live")
-        _render_monitoring_panel()
+        st.space("xsmall")
+        with group("Suivi de la campagne", "monitoring"):
+            _render_monitoring_panel()
 
     # Section 5: Outputs browser
     _render_outputs_browser()

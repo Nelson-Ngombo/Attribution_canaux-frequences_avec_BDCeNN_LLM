@@ -9,8 +9,9 @@ import config
 from dashboard import session_manager as sm
 from dashboard import toast
 from dashboard.chart_factory import MODE_LABELS
+from dashboard.formatting import format_number, format_percent
 from dashboard.components import (
-    section_title,
+    group,
     empty_state,
     info_banner,
     mode_selector,
@@ -139,12 +140,12 @@ def _build_case_data(record, mode: str) -> dict:
 def _generate_llm_report(mode: str):
     record = sm.get("experiment_record")
     if record is None:
-        toast.error("Aucun resultat disponible.")
+        toast.error("Aucun résultat disponible.")
         return
 
     case_data = _build_case_data(record, mode)
     if case_data is None:
-        toast.error(f"Aucun resultat BD-CeNN pour le mode {MODE_LABELS[mode]}.")
+        toast.error(f"Aucun résultat BD-CeNN pour le mode {MODE_LABELS[mode]}.")
         return
 
     sm.set_value(f"llm_case_data_{mode}", case_data)
@@ -153,7 +154,7 @@ def _generate_llm_report(mode: str):
         from llm_assistant import build_prompt, ask_llm_detailed, detect_truncation
         prompt = build_prompt(case_data)
 
-        with st.spinner(f"Interrogation du LLM pour {MODE_LABELS[mode]}..."):
+        with st.spinner(f"Rédaction du rapport en régime {MODE_LABELS[mode]}"):
             call = ask_llm_detailed(prompt)
 
         # Même typologie d'échec que la campagne E10 (QUOTA_DAILY, UNAVAILABLE...)
@@ -198,16 +199,16 @@ def _generate_llm_report(mode: str):
                      semantic_audit(response, case_data, truncated=truncation["truncated"]))
 
         if numeric_status == "TRUNCATED":
-            toast.warning("Rapport TRONQUE : affiche sans certification numerique")
+            toast.warning("Rapport tronqué, affiché sans contrôle numérique")
         elif numeric_status == "CERTIFIED":
-            toast.success(f"Rapport genere et certifie ({MODE_LABELS[mode]})")
+            toast.success(f"Rapport conforme aux contrôles numériques ({MODE_LABELS[mode]})")
         elif numeric_status == "FAILED":
             toast.warning(
-                f"Rapport NON certifie : {audit.invented_count} valeur(s) hors whitelist, "
-                f"{len(audit_struct['invalid_claims'])} quadruplet(s) mal attribue(s)"
+                f"Rapport non conforme : {audit.invented_count} valeur(s) absente(s) des données, "
+                f"{len(audit_struct['invalid_claims'])} mal attribuée(s)"
             )
         else:
-            toast.info("Rapport genere (audit WARNING : aucune valeur numerique)")
+            toast.info("Rapport généré, sans valeur numérique à contrôler")
 
     except Exception as e:
         import traceback
@@ -216,79 +217,28 @@ def _generate_llm_report(mode: str):
 
 def _render_audit_badge(audit_report, numeric_status=None, n_invalid_quadruplets=0,
                         truncation=None):
+    """Verdict de l'audit numérique. Il atteste une conformité, jamais une vérité."""
     if audit_report is None:
-        info_banner("Aucun audit realise.", kind="info")
+        info_banner("Aucun audit réalisé.", kind="info")
         return
 
-    # Statut combiné (whitelist + quadruplets) prioritaire sur la seule whitelist
+    # Statut combiné (liste de valeurs autorisées et quadruplets) prioritaire
     status = numeric_status or audit_report.status
+    rate = format_percent(audit_report.accuracy_rate)
     if status == "TRUNCATED":
-        # Un rapport tronqué n'affiche jamais CERTIFIE
-        reasons = "; ".join((truncation or {}).get("reasons", [])) or "reponse incomplete"
-        st.markdown(
-            f"""
-            <div style="background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-                        border-left: 4px solid #dc2626; padding: 1rem; border-radius: 8px;">
-                <div style="font-size: 1.1rem; font-weight: 700; color: #991b1b;">
-                    TRONQUE - RAPPORT NON CERTIFIE
-                </div>
-                <div style="color: #b91c1c; font-size: 0.9rem; margin-top: 0.3rem;">
-                    Reponse interrompue ({reasons}). Aucun chiffre n'est certifie.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        reasons = " ; ".join((truncation or {}).get("reasons", [])) or "réponse incomplète"
+        st.error(f"**Rapport tronqué, non contrôlé**  \nMotif : {reasons}.")
     elif status == "CERTIFIED":
-        st.markdown(
-            f"""
-            <div style="background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
-                        border-left: 4px solid #059669; padding: 1rem; border-radius: 8px;">
-                <div style="font-size: 1.1rem; font-weight: 700; color: #065f46;">
-                    RAPPORT CERTIFIE
-                </div>
-                <div style="color: #047857; font-size: 0.9rem; margin-top: 0.3rem;">
-                    Toutes les {audit_report.total_numbers} valeurs numeriques citees
-                    correspondent aux donnees certifiees.<br>
-                    Taux d'exactitude : {audit_report.accuracy_rate:.1f}%
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.success(f"**Conforme aux contrôles numériques**  \n"
+                   f"Les {audit_report.total_numbers} valeurs citées correspondent aux données "
+                   f"du cas. Taux de conformité : {rate}.")
     elif status == "WARNING":
-        st.markdown(
-            f"""
-            <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-                        border-left: 4px solid #d97706; padding: 1rem; border-radius: 8px;">
-                <div style="font-size: 1.1rem; font-weight: 700; color: #92400e;">
-                    AVERTISSEMENT
-                </div>
-                <div style="color: #b45309; font-size: 0.9rem; margin-top: 0.3rem;">
-                    Aucune valeur numerique extraite de la reponse. Impossible de
-                    certifier ou de rejeter le contenu.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.warning("**Contrôle impossible**  \nLe rapport ne cite aucune valeur numérique.")
     else:
-        st.markdown(
-            f"""
-            <div style="background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-                        border-left: 4px solid #dc2626; padding: 1rem; border-radius: 8px;">
-                <div style="font-size: 1.1rem; font-weight: 700; color: #991b1b;">
-                    RAPPORT NON CERTIFIE
-                </div>
-                <div style="color: #b91c1c; font-size: 0.9rem; margin-top: 0.3rem;">
-                    {audit_report.invented_count} valeur(s) hors whitelist et
-                    {n_invalid_quadruplets} quadruplet(s) mal attribue(s).<br>
-                    Taux d'exactitude : {audit_report.accuracy_rate:.1f}%
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.error(f"**Non conforme aux contrôles numériques**  \n"
+                 f"{audit_report.invented_count} valeur(s) absente(s) des données et "
+                 f"{n_invalid_quadruplets} valeur(s) mal attribuée(s). "
+                 f"Taux de conformité : {rate}.")
 
 
 def _render_verification_table(audit_report):
@@ -301,13 +251,13 @@ def _render_verification_table(audit_report):
         rows.append({
             "Extrait": v.extracted_raw,
             "Valeur": round(v.extracted_value, 4),
-            "Statut": "OK" if v.matched else "REJETE",
-            "Reference": round(v.matched_reference, 4) if v.matched else "-",
+            "Statut": "Conforme" if v.matched else "Rejetée",
+            "Référence": round(v.matched_reference, 4) if v.matched else None,
         })
     df = pd.DataFrame(rows)
 
     def _style_row(row):
-        color = "#d4edda" if row["Statut"] == "OK" else "#f8d7da"
+        color = "#dcfce7" if row["Statut"] == "Conforme" else "#fee2e2"
         return [f"background-color: {color}"] * len(row)
 
     st.dataframe(df.style.apply(_style_row, axis=1),
@@ -317,165 +267,128 @@ def _render_verification_table(audit_report):
 def _render_semantic_badge(semantic):
     """Statut sémantique, affiché séparément du statut numérique."""
     if semantic is None:
-        info_banner("Aucun audit semantique realise.", kind="info")
+        info_banner("Aucun audit sémantique réalisé.", kind="info")
         return
     kind = {"SEMANTIQUE_OK": "success", "SEMANTIQUE_RESERVES": "warning"}.get(
         semantic["status"], "error")
+    verdict = {"SEMANTIQUE_OK": "Conforme aux contrôles sémantiques",
+               "SEMANTIQUE_RESERVES": "Conforme avec réserves"}.get(
+        semantic["status"], "Contrôles sémantiques non satisfaits")
     getattr(st, kind)(
-        f"{semantic['status']} : score {semantic['score']:.1f} % "
-        f"({semantic['version']}, non bloquant)"
+        f"**{verdict}**  \n"
+        f"Taux de conformité aux contrôles {semantic['version']} : {format_number(semantic['score'], 1)} %."
     )
     for check in semantic["checks"]:
         if not check.get("evaluable", True):
-            st.caption(f"{check['code']} : {check['label']} (NON EVALUABLE, rapport tronque)")
+            st.caption(f"{check['code']} : {check['label']} (non évaluable, rapport tronqué)")
         elif not check["passed"]:
             st.caption(f"{check['code']} : {check['label']} ({check['detail']})")
 
 
 def _render_llm_params(params, case_data):
-    """Modèle exact, paramètres d'inférence et métadonnées du run audité."""
+    """Modèle exact, paramètres d'inférence et métadonnées de la simulation auditée."""
     if params is None:
         from llm_assistant import get_llm_inference_params
         params = get_llm_inference_params()
     st.markdown(
-        f"**Modele** : `{params['model']}`  \n"
-        f"**temperature** = {params['temperature']} | **top_p** = {params['top_p']} | "
-        f"**top_k** = {params['top_k']}  \n"
-        f"**max_output_tokens** = {params['max_output_tokens']} | **seed** = {params['seed']}  \n"
-        f"**Directive Zero-Hallucination** : {params['directive_version']}  \n"
-        f"**Audit semantique** : {params['semantic_audit_version']}"
+        f"**Modèle** : `{params['model']}`  \n"
+        f"**temperature** = {params['temperature']}, **top_p** = {params['top_p']}, "
+        f"**top_k** = {params['top_k']}, **seed** = {params['seed']}  \n"
+        f"**max_output_tokens** = {params['max_output_tokens']}  \n"
+        f"**Directive** : {params['directive_version']}  \n"
+        f"**Audit sémantique** : {params['semantic_audit_version']}"
     )
     meta = (case_data or {}).get("run_metadata")
     if meta:
         st.caption(
-            f"Scenario {meta['scenario']} | topology_seed = {meta['topology_seed']} | "
-            f"algorithm_seed = {meta['algorithm_seed']} | num_restarts = {meta['num_restarts']} | "
-            f"patience_sweeps = {meta['patience_sweeps']} | max_sweeps = {meta['max_sweeps']} | "
-            f"mode {meta['interference_mode']} | code v{meta['code_version']}"
+            f"Scénario {meta['scenario']}, régime {meta['interference_mode']}, graine de topologie "
+            f"{meta['topology_seed']}, graine algorithmique {meta['algorithm_seed']}, "
+            f"R = {meta['num_restarts']}, P = {meta['patience_sweeps']}, "
+            f"S = {meta['max_sweeps']}, code v{meta['code_version']}"
         )
+
+
+def _render_audit_details(mode, audit_report):
+    """Détail des contrôles, replié par défaut."""
+    audit_struct = sm.get(f"audit_struct_{mode}")
+    with st.expander("Modèle et paramètres"):
+        _render_llm_params(sm.get(f"llm_params_{mode}"), sm.get(f"llm_case_data_{mode}"))
+    if audit_report:
+        with st.expander(f"Valeurs contrôlées ({audit_report.total_numbers})"):
+            st.caption(f"{audit_report.valid_count} conformes, {audit_report.invented_count} "
+                       f"rejetées. Tolérance : {format_percent(audit_report.tolerance * 100)}.")
+            _render_verification_table(audit_report)
+    if audit_struct and audit_struct.get("total_claims", 0) > 0:
+        invalid = audit_struct["invalid_claims"]
+        with st.expander(f"Attribution des valeurs ({audit_struct['total_claims']})"):
+            st.caption(f"{len(audit_struct['valid_claims'])} bien attribuées, "
+                       f"{len(invalid)} mal attribuées (méthode, grandeur, valeur).")
+            for claim in invalid:
+                st.warning(f"{claim['method']}, {claim['metric']} = {claim['value']}")
 
 
 def render():
-    """Point d'entree de l'onglet."""
-    st.header("Analyse qualitative et audit symbolique")
-
+    """Point d'entrée de la page."""
     record = sm.get("experiment_record")
     if record is None:
-        empty_state(
-            icon_text="[?]",
-            title="Aucun resultat a analyser",
-            description="Exécutez d'abord les solveurs dans l'onglet 'Graphe réseau' pour auditer les rèsultats.",
-        )
+        empty_state("Aucun résultat à commenter",
+                    "Lancez une simulation, puis revenez ici pour demander le rapport.")
         return
-
-    st.caption(
-        "L'assistant LLM redige un rapport d'ingeneire base sur les resultats certifies. "
-        "Le module de controle regex valide ensuite de maniere rigoureuse la totalite des affirmations numeriques."
-    )
-
-    # Vérification d'initialisation du LLM
-    from llm_assistant import is_llm_available, get_initialization_error, is_model_locked
-    if not is_llm_available():
-        info_banner(
-            "Le LLM n'est pas initialise. "
-            f"Details : {get_initialization_error() or 'inconnue'}",
-            kind="warning",
-        )
-    else:
-        from llm_assistant import get_llm_inference_params
-        params = get_llm_inference_params()
-        st.caption(
-            f"Modele LLM : `{params['model']}` | temperature = {params['temperature']} | "
-            f"top_p = {params['top_p']} | top_k = {params['top_k']} | "
-            f"max_output_tokens = {params['max_output_tokens']} | "
-            f"directive {params['directive_version']}"
-        )
 
     available_modes = list(record.solver_results.get("BD-CeNN", {}).keys())
     if not available_modes:
-        info_banner("Aucun resultat BD-CeNN disponible.", kind="warning")
+        info_banner("Le BD-CeNN n'a produit aucun résultat.", kind="warning")
         return
 
-    mode = mode_selector(
-        session_key="llm_view_mode",
-        available_modes=available_modes,
-        label="Regime spectral a auditer",
-    )
+    from llm_assistant import (is_llm_available, get_initialization_error, is_model_locked,
+                               get_llm_inference_params)
+    available = is_llm_available()
 
-    col1, col2 = st.columns([1, 3])
-    with col1:
-        if st.button(
-            "Générer le rapport LLM",
-            type="primary",
-            use_container_width=True,
-            disabled=(not is_llm_available() or is_model_locked()),
-            key="btn_gen_llm",
-        ):
-            _generate_llm_report(mode)
-            st.rerun()
-
-    st.divider()
+    cols = st.columns([1.2, 1.2, 3], vertical_alignment="bottom")
+    with cols[0]:
+        mode = mode_selector(session_key="llm_view_mode", available_modes=available_modes)
+    with cols[1]:
+        clicked = st.button("Générer le rapport", type="primary", width="stretch",
+                            key="btn_gen_llm",
+                            disabled=(not available or is_model_locked()))
+    with cols[2]:
+        if available:
+            st.caption(f"Rédigé par {get_llm_inference_params()['model']} à partir des résultats "
+                       "de la simulation, puis contrôlé valeur par valeur.")
+        elif get_initialization_error():
+            st.caption("Le modèle LLM n'est pas disponible. Le détail figure dans la barre latérale.")
+        else:
+            st.caption("Connexion au modèle LLM en cours.")
+    if clicked:
+        _generate_llm_report(mode)
+        st.rerun()
 
     response = sm.get(f"llm_response_{mode}")
-    audit_report = sm.get(f"audit_report_{mode}")
-
     if response is None:
-        empty_state(
-            icon_text="[>]",
-            title=f"Aucune analyse effectuee ({MODE_LABELS[mode]})",
-            description="Cliquez sur 'Générer le rapport LLM' pour lancer le protocole neuro-symbolique.",
-        )
+        empty_state(f"Aucun rapport en régime {MODE_LABELS[mode]}",
+                    "Cliquez sur « Générer le rapport ».")
+        return
+    if response.startswith(("[ERREUR LLM]", "[LLM_ERROR]")):
+        st.error("Le rapport n'a pas pu être généré. "
+                 + response.replace("[ERREUR LLM]", "").replace("[LLM_ERROR]", "").strip())
         return
 
-    col_left, col_right = st.columns([1.5, 1])
-
-    with col_left:
-        section_title(f"Rapport technique ({MODE_LABELS[mode]})")
-        if response.startswith("[ERREUR LLM]") or response.startswith("[LLM_ERROR]"):
-            st.error(response)
-        else:
-            truncation = sm.get(f"llm_truncation_{mode}")
-            if truncation and truncation.get("truncated"):
-                st.warning("**TRONQUE** : rapport interrompu avant sa fin ("
-                           + "; ".join(truncation["reasons"]) + "). Il n'est pas certifie.")
-            if sm.get(f"numeric_status_{mode}") == "FAILED":
-                st.error("Rapport NON CERTIFIE numeriquement : aucun de ses chiffres ne doit "
-                         "etre repris (voir le detail des divergences).")
-            st.markdown(response)
-
+    audit_report = sm.get(f"audit_report_{mode}")
+    struct_report = sm.get(f"audit_struct_{mode}")
+    col_left, col_right = st.columns([1.6, 1], gap="large")
+    with col_left, group(f"Rapport en régime {MODE_LABELS[mode]}", "report"):
+        if sm.get(f"numeric_status_{mode}") == "FAILED":
+            st.error("Ce rapport contient des valeurs non conformes. N'en reprenez aucun chiffre.")
+        st.markdown(response)
     with col_right:
-        section_title("Audit numerique (bloquant)")
-        struct_report = sm.get(f"audit_struct_{mode}")
-        _render_audit_badge(
-            audit_report,
-            numeric_status=sm.get(f"numeric_status_{mode}"),
-            n_invalid_quadruplets=len(struct_report["invalid_claims"]) if struct_report else 0,
-            truncation=sm.get(f"llm_truncation_{mode}"),
-        )
-        section_title("Audit semantique (non bloquant)")
-        _render_semantic_badge(sm.get(f"audit_semantic_{mode}"))
-        with st.expander("Parametres d'inference LLM et tracabilite", expanded=True):
-            _render_llm_params(sm.get(f"llm_params_{mode}"), sm.get(f"llm_case_data_{mode}"))
-
-        if audit_report:
-            with st.expander("Voir le detail des verifications"):
-                _render_verification_table(audit_report)
-
-            with st.expander("Statistiques d'audit"):
-                st.markdown(f"**Nombres analyses** : {audit_report.total_numbers}")
-                st.markdown(f"**Assertions exactes** : {audit_report.valid_count}")
-                st.markdown(f"**Divergences (hallucinations)** : {audit_report.invented_count}")
-                st.markdown(f"**Tolerance appliquee** : {audit_report.tolerance * 100:.1f}%")
-                st.markdown(f"**Heure de l'audit** : {audit_report.timestamp}")
-        audit_struct = sm.get(f"audit_struct_{mode}")
-        if audit_struct is not None and audit_struct.get("total_claims", 0) > 0:
-            with st.expander("Verification structurelle (methode, metrique, valeur)"):
-                st.markdown(f"**Revendications extraites** : {audit_struct['total_claims']}")
-                st.markdown(f"**Valides** : {len(audit_struct['valid_claims'])}")
-                st.markdown(f"**Invalides** : {len(audit_struct['invalid_claims'])}")
-            if audit_struct["invalid_claims"]:
-                for claim in audit_struct["invalid_claims"]:
-                    st.warning(
-                        f"Association invalide : {claim['method']} / "
-                        f"{claim['metric']} / {claim['value']}"
-                    )
+        with group("Contrôles numériques", "numeric"):
+            _render_audit_badge(
+                audit_report,
+                numeric_status=sm.get(f"numeric_status_{mode}"),
+                n_invalid_quadruplets=len(struct_report["invalid_claims"]) if struct_report else 0,
+                truncation=sm.get(f"llm_truncation_{mode}"),
+            )
+        st.space("xsmall")
+        with group("Contrôles sémantiques", "semantic"):
+            _render_semantic_badge(sm.get(f"audit_semantic_{mode}"))
+        _render_audit_details(mode, audit_report)

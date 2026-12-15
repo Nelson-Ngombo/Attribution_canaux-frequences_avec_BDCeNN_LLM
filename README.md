@@ -22,89 +22,121 @@ regex independant.
   - CCI+ACI (co-canal + fuite de canal adjacent via matrice M)
 - **Assistant LLM** en francais avec directive Zero-Hallucination
 - **Auditeur regex independant** verifiant chaque nombre cite par le LLM
-- **Dashboard Streamlit interactif** avec 7 onglets :
-  1. Configuration (scenarios S1-S7, parametres manuels, traduction NL via LLM)
-  2. Graphe reseau (visualisation dynamique avec coloration des aretes)
-  3. Convergence (courbes forward-filled BD-CeNN)
-  4. Comparaison (BD-CeNN vs baselines, tableaux et graphiques)
-  5. Rapport LLM (analyse qualitative + badge de certification)
-  6. Export (CSV, JSON, ZIP)
-  7. Campagnes E1-E10 (execution batch en tache de fond avec logs live)
+- **Interface Streamlit** en six pages, dans l'arbre du projet à gauche :
+  1. Réseau (scénarios S1 à S7, saisie manuelle ou description en français)
+  2. Régimes et solveur (CCI-only, CCI+ACI, réglages R et S)
+  3. Résultats (vue d'ensemble, animation, convergence, comparaison ; fond clair ou sombre, quadrillage)
+  4. Rapport LLM (rapport et contrôles numériques et sémantiques)
+  5. Export (CSV, JSON, PDF, ZIP)
+  6. Campagnes E1 à E10 (exécution en arrière-plan, journal en direct)
 - **Auto-sauvegarde** dans `outputs/interactive_runs/{cochannel|adjacent}/`
 - **10 campagnes d'experiences** reproductibles : 30 graines de topologie (1 a 30)
   et graines algorithmiques appariees (10001 a 10030), strictement decouplees
 
 ## Architecture
 
+Le code est organisé en couches. Aucune n'utilise une couche placée au-dessus d'elle : le calcul
+ignore l'interface et le modèle de langage, et les expériences E1 à E9 s'exécutent sans clé d'API.
+
+```mermaid
+flowchart TB
+    UI["<b>Interface</b><br/>main.py, dashboard/"]
+    RUN["<b>Orchestration</b><br/>experiment_runner.py, experiments.py"]
+    LLM["<b>Rapport et contrôle</b><br/>llm_assistant.py, verifier.py"]
+    VAL["<b>Validation et restitution</b><br/>validate_results.py, paired_tests.py,<br/>synthesis_tables.py, export_manager.py"]
+    CALC["<b>Calcul</b><br/>data_generator.py, graph_model.py,<br/>bdcenn_solver.py, baselines.py, metrics.py"]
+    UI --> RUN
+    RUN --> LLM
+    RUN --> VAL
+    RUN --> CALC
+    VAL --> CALC
+```
+
+Une flèche se lit « utilise ». `config.py` (paramètres), `data_structures/` (objets échangés) et
+`scenarios/` (S1 à S7) complètent ces couches.
+
+### Modules
+
 ```text
-BD-CeNN_LLM/
-|-- main.py                          # Point d'entree Streamlit
-|-- config.py                        # Configuration globale
-|-- data_generator.py                # Generation topologies
-|-- graph_model.py                   # Abstraction reseau (CCI / CCI+ACI)
+BD_CeNN_LLM/
+|
+|   Interface
+|-- main.py                          # Point d'entrée, menu et pages
+|-- dashboard/
+|   |-- simulation.py                # Commandes, état courant, bandeau, barre d'état
+|   |-- session_manager.py           # Clés de session
+|   |-- bootstrap.py                 # Topologies générées au premier démarrage
+|   |
+|   |-- tab_config.py                # Page Réseau
+|   |-- network_description.py       #   Lecture d'une description en français
+|   |-- tab_simulation.py            # Page Régimes et solveur
+|   |-- tab_results.py               # Page Résultats
+|   |-- tab_graph.py                 #   Vue d'ensemble
+|   |-- tab_replay.py                #   Animation
+|   |-- replay.py                    #   Reconstitution de l'optimisation
+|   |-- tab_convergence.py           #   Convergence
+|   |-- tab_comparison.py            #   Comparaison
+|   |-- tab_llm_report.py            # Page Rapport LLM
+|   |-- tab_export.py                # Page Export
+|   |-- pdf_export.py                #   Rapport d'audit en PDF
+|   |-- tab_experiments.py           # Page Campagnes E1 à E10
+|   |-- campaign_manager.py          #   Exécution en arrière-plan
+|   |-- experiment_wrappers.py       #   Appel et description de chaque expérience
+|   |-- log_capture.py               #   Journal en direct
+|   |
+|   |-- theme.py                     # Feuille de style
+|   |-- plot_theme.py                # Fond et quadrillage des graphiques
+|   |-- components.py                # Composants communs
+|   |-- chart_factory.py             # Courbes et histogrammes
+|   |-- graph_renderer.py            # Graphe du réseau
+|   |-- formatting.py                # Nombres au format français
+|   |-- branding.py                  # Nom et logo du logiciel
+|   |-- toast.py                     # Notifications
+|   |-- interactive_save.py          # Sauvegarde automatique des simulations
+|   |-- assets/                      # Logo et page de l'animation
+|
+|   Orchestration
+|-- experiment_runner.py             # Les quatre méthodes sur une topologie
+|-- experiments.py                   # Campagnes E1 à E10
+|
+|   Rapport et contrôle
+|-- llm_assistant.py                 # Gemini et Claude, prompt, audit sémantique
+|-- verifier.py                      # Contrôle de chaque nombre cité
+|
+|   Validation et restitution
+|-- validate_results.py              # Recalcul à partir des CSV bruts, tableaux PDF
+|-- paired_tests.py                  # Tests appariés (Wilcoxon, correction de Holm)
+|-- synthesis_tables.py              # Tableaux de synthèse du mémoire
+|-- export_manager.py                # Exports CSV, JSON, ZIP
+|-- visualize_scenarios.py           # Figures des scénarios
+|
+|   Calcul
+|-- data_generator.py                # Positions et matrice W
+|-- graph_model.py                   # Réseau, coûts et conflits, CCI-only et CCI+ACI
 |-- bdcenn_solver.py                 # Solveur BD-CeNN multistart
 |-- baselines.py                     # Random, Greedy, DSATUR
-|-- metrics.py                       # Calcul certifie des metriques
-|-- experiment_runner.py             # Orchestrateur des simulations
-|-- llm_assistant.py                 # Interface Google Gemini + prompts francais
-|-- verifier.py                      # Auditeur regex independant
-|-- export_manager.py                # Exports CSV/JSON/ZIP
-|-- validate_results.py              # valider les metriques obtenues par les methodes
-|-- visualize_scenarios.py           # Visualisation statique
-|-- experiments.py                   # Campagnes E1-E10
-|-- dashboard/                       # Interface Streamlit (7 onglets)
-|   |-- theme.py                     # Theme visuel professionnel
-|   |-- components.py                # Composants UI reutilisables
-|   |-- session_manager.py           # Gestion du session state
-|   |-- bootstrap.py                 # Initialisation au demarrage
-|   |-- toast.py                     # Notifications
-|   |-- graph_renderer.py            # Rendu graphe (Plotly / PyVis)
-|   |-- chart_factory.py             # Fabrique de graphiques
-|   |-- log_capture.py               # Capture stdout thread-safe
-|   |-- experiment_wrappers.py       # Wrappers E1-E10
-|   |-- campaign_manager.py          # Gestion des campagnes async
-|   |-- interactive_save.py          # Auto-sauvegarde
-|   |-- tab_config.py                # Onglet 1
-|   |-- tab_graph.py                 # Onglet 2
-|   |-- tab_convergence.py           # Onglet 3
-|   |-- tab_comparison.py            # Onglet 4
-|   |-- tab_llm_report.py            # Onglet 5
-|   |-- tab_experiments.py           # Onglet 6 (campagnes)
-|   |-- tab_export.py                # Onglet 7
-|-- data_structures/                 # Dataclasses (contrats inter-modules)
-|   |-- __init__.py                  # Exports centralises
-|   |-- topology.py                  # NetworkTopology
-|   |-- solver_result.py             # SolverResult
-|   |-- experiment_record.py         # ExperimentRecord, MetricsRecord
-|   |-- llm_exchange.py              # LLMQuery, LLMResponse
-|   |-- audit_report.py              # AuditReport, AuditVerification
+|-- metrics.py                       # Matrice M, coûts, compteurs de conflits
 |
-|-- scenarios/                       # Registre S1-S7
-|   |-- __init__.py                  # Exports du package
-|   |-- presets.json                 # Definition JSON des scenarios
-|   |-- scenario_registry.py         # Chargement et lookup
-|
-|-- tests/                           # Suite pytest
-|   |-- __init__.py                  # Marqueur de package
-|   |-- test_baselines.py            # Tests Random / Greedy / DSATUR
-|   |-- test_bdcenn_solver.py        # Tests mono-run et multistart
-|   |-- test_data_generator.py       # Tests generation de topologies
-|   |-- test_graph_model.py          # Tests facade InterferenceGraph
-|   |-- test_metrics.py              # Tests metriques cout et conflits
-|   |-- test_verifier.py             # Tests verificateur regex
-|-- outputs/                         # Sorties interactives (auto)
-|-- results/                         # Sorties batch (E1-E10)
-|   |-- csv/                         # Donnees brutes et synthetiques
-|   |-- figures/                     # Figures
-|   |-- validation/                  # Rapports d'audit et tables PDF
-|   |-- llm_reports/                 # Rapports E10
-|       |-- gemini/                  # raw_responses/ et reports_pdf/ par regime
-|       |-- claude/                  # raw_responses/ et reports_pdf/ par regime
-|-- requirements.txt
-|-- README.md
-|-- .env.example
-|-- .gitignore
+|   Éléments communs
+|-- config.py                        # Paramètres et graines
+|-- data_structures/                 # Topologie, résultat, simulation, audit
+|-- scenarios/                       # Définition de S1 à S7
+|-- tests/                           # Tests pytest
+|-- requirements.txt                 # Dépendances
+|-- CHANGELOG.md                     # Versions et expériences concernées
 ```
+
+### Données et résultats
+
+| Dossier | Contenu |
+|---|---|
+| `data/` | Topologies de référence, graines 1 à 30 de chaque scénario |
+| `results/csv/` | Données brutes et synthèses des campagnes, par expérience et par régime |
+| `results/figures/` | Figures des campagnes |
+| `results/validation/` | Rapports de validation et tableaux PDF du mémoire |
+| `results/llm_reports/` | Expérience E10, par modèle (`gemini/`, `claude/`) et par régime |
+| `results/dashboard_runs/` | Simulations enregistrées avec le bouton « Enregistrer » |
+| `outputs/interactive_runs/` | Sauvegarde automatique de chaque simulation interactive |
 
 ## Installation
 ### 1. Cloner le dépôt
@@ -139,21 +171,28 @@ Aucune autre commande terminale n'est necessaire : tout se fait depuis
 l'interface (generation, simulations, campagnes, exports, tests).
 
 ## Lancement d'une simulation interactive
-### 1.Onglet Configuration : 
-choisissez un scenario S1-S7 ou definissez des parametres personnalises (N, K, area, threshold). Vous pouvez aussi decrire le reseau en francais et laisser le LLM extraire les
-parametres.
-Cliquez sur Generer la topologie.
+### 1. Réseau
+Choisissez un scénario S1 à S7, réglez N, K, A et θ à la main, ou décrivez le réseau en français :
+le LLM en extrait les paramètres, que vous validez.
 
-### 2.Onglet Convergence : 
-cliquez sur Lancer la simulation. BD-CeNN et les trois baselines s'executent sous les modes d'interference actifs. Les resultats sont automatiquement sauvegardes dans
-outputs/interactive_runs/{cochannel|adjacent}/.
-Visualisez le graphe colore (onglet Graphe reseau), comparez les
-solveurs (onglet Comparaison), generez un rapport LLM (onglet
-Rapport LLM), ou exportez les resultats (onglet Export).
-Lancement d'une campagne d'experiences
-### 3. Onglet Campagnes E1-E10 : 
-cochez les experiences a lancer (E1 a E10) Cliquez sur Lancer la campagne selectionnee Le suivi live affiche les logs en temps reel et l'avancement Les resultats sont sauvegardes dans results/csv/E{n}/ et
-results/figures/E{n}/ avec separation stricte cochannel / adjacent
+### 2. Régimes et solveur
+Choisissez les régimes (CCI-only, CCI+ACI) et les réglages R et S du BD-CeNN. Cliquez ensuite sur
+« Lancer la simulation » dans le bandeau : les quatre méthodes s'exécutent sur le même réseau.
+Les fichiers sont enregistrés dans `outputs/interactive_runs/{cochannel|adjacent}/`.
+
+### 3. Résultats
+Quatre vues : vue d'ensemble (graphe, mesures, coûts, convergence), animation de l'optimisation,
+convergence du BD-CeNN, comparaison des méthodes. Le cadre « Affichage » règle le fond, clair ou sombre, et le quadrillage.
+
+### 4. Rapport LLM et 5. Export
+Rapport rédigé par le modèle choisi dans la barre latérale, puis contrôlé valeur par valeur.
+Export en CSV, JSON, PDF et ZIP.
+
+## Lancement d'une campagne d'expériences
+Ouvrez la page « Campagnes E1 à E10 » dans la barre latérale, cochez les expériences E1 à E10, puis lancez.
+Le journal s'affiche en temps réel. Les résultats sont enregistrés dans `results/csv/E{n}/` et
+`results/figures/E{n}/`, avec séparation stricte cochannel / adjacent.
+
 ## Author
 Nelson N. – 2e ICE/EN
 

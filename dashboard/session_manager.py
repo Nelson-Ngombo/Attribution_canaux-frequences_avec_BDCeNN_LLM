@@ -33,7 +33,6 @@ _DEFAULT_STATE = {
 
     # ---------- Scenario selection ----------
     "selected_scenario": "S3",
-    "use_custom_params": False,
     "custom_N": 30,
     "custom_K": 4,
     "custom_area": 150,
@@ -80,7 +79,8 @@ _DEFAULT_STATE = {
 
     # ---------- Natural language translation ----------
     "nl_input_text": "",
-    "nl_translated_params": None,
+    "nl_extraction": None,
+    "nl_validated": False,
 
     # ---------- Global flags ----------
     "experiment_running": False,
@@ -118,9 +118,26 @@ _PRESERVE_ON_RESET = {
 }
 
 
+# Clés de widgets conservées lorsque leur écran n'est pas affiché : Streamlit
+# supprime sinon l'état d'un widget absent d'une exécution du script
+_PERSISTENT_WIDGET_KEYS = (
+    [f"exp_selected_E{i}" for i in range(1, 11)]
+    + ["e10_case_scope", "e10_case_ids", "graph_show_only_conflicts", "graph_label_mode",
+       "graph_renderer_backend", "cmp_metric_select", "chk_cci", "chk_aci",
+       "slider_restarts", "slider_max_iter", "network_source", "nl_text_area", "input_seed", "plot_theme", "plot_grid"]
+)
+
+
 # ============================================================================
 # PUBLIC API
 # ============================================================================
+
+def keep_widget_state() -> None:
+    """À appeler en tête de script, avant la création des widgets."""
+    for key in _PERSISTENT_WIDGET_KEYS:
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
 
 def initialize_state() -> None:
     """
@@ -171,6 +188,8 @@ def reset_experiment_state() -> None:
         "llm_case_data_cci",
         "llm_case_data_cci_aci",
         "last_error_message",
+        "_pdf_cci_bytes",
+        "_pdf_aci_bytes",
     ]
     for key in keys_to_reset:
         st.session_state[key] = _DEFAULT_STATE.get(key)

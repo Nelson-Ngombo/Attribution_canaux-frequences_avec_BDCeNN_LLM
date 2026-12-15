@@ -62,7 +62,7 @@ class Campaign:
             self.llm_model = lock_campaign_model(True)
             with self._lock:
                 self._model_locked = True
-            self.log_buffer.write(f"[E10] Modele LLM verrouille : {self.llm_model}\n")
+            self.log_buffer.write(f"[E10] Modèle LLM verrouillé : {self.llm_model}\n")
 
         try:
             self.thread = threading.Thread(target=self._run, daemon=True)
@@ -169,8 +169,8 @@ def start_new_campaign(codes: List[str], options_by_code: Optional[dict] = None)
     with _registry_lock:
         if _current_campaign is not None and _current_campaign.is_running():
             raise RuntimeError(
-                "Une campagne est deja en cours d'execution. "
-                "Attendez qu'elle se termine ou annulez-la."
+                "Une campagne est déjà en cours d'exécution. "
+                "Attendez qu'elle se terminé ou annulez-la."
             )
         _current_campaign = Campaign(codes, options_by_code)
     _current_campaign.start()

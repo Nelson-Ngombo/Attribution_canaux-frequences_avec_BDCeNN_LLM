@@ -1,5 +1,5 @@
 """
-Reusable UI components for the BD-CeNN + LLM dashboard.
+Reusable UI components for the BD-CeNN dashboard.
 Ensures visual consistency across all tabs by unifying layout patterns.
 Exposes theme-level styling blocks alongside structural components.
 """
@@ -7,48 +7,21 @@ Exposes theme-level styling blocks alongside structural components.
 from typing import Optional
 import streamlit as st
 
-# Import theme elements to expose them through the components interface
-from dashboard.theme import COLORS, status_badge, mode_tag, section_title
-
-
-def metric_card(label: str, value: str, delta: Optional[str] = None,
-                delta_color: str = "normal", help_text: Optional[str] = None):
-    """
-    Wrapper around st.metric with consistent styling.
-
-    Args:
-        label (str): Title of the metric card.
-        value (str): Main scalar value displayed.
-        delta (str, optional): Change indicator.
-        delta_color (str): Layout coloring strategy ('normal' | 'inverse' | 'off').
-        help_text (str, optional): Tooltip text.
-    """
-    st.metric(
-        label=label,
-        value=value,
-        delta=delta,
-        delta_color=delta_color,
-        help=help_text,
-    )
+from dashboard.formatting import format_number
+# Réexporté : les onglets importent tous leurs composants depuis ce module
+from dashboard.theme import group, page_panel, value_table  # noqa: F401
 
 
 def kpi_row(kpis: list):
     """
-    Renders an horizontally aligned grid of styled KPI metric cards.
+    Grandeurs principales sur une ligne, séparées par des filets.
 
     Args:
-        kpis (list): List of dictionaries containing keys:
-                     {"label": str, "value": str, "delta": str (opt), "help": str (opt)}
+        kpis (list): dictionnaires {"label": str, "value": str}.
     """
-    cols = st.columns(len(kpis))
-    for col, kpi in zip(cols, kpis):
-        with col:
-            metric_card(
-                label=kpi["label"],
-                value=kpi["value"],
-                delta=kpi.get("delta"),
-                help_text=kpi.get("help"),
-            )
+    st.html('<div class="figures">' + "".join(
+        f'<div><div class="name">{kpi["label"]}</div><div class="value">{kpi["value"]}</div></div>'
+        for kpi in kpis) + '</div>')
 
 
 def info_banner(message: str, kind: str = "info"):
@@ -69,48 +42,15 @@ def info_banner(message: str, kind: str = "info"):
         st.info(message)
 
 
-def empty_state(icon_text: str, title: str, description: str,
-                action_label: Optional[str] = None,
-                action_callback=None):
-    """
-    Displays an elegant placeholder dashboard when data has not yet been computed.
-
-    Args:
-        icon_text (str): Unicode symbol or shorthand icon representation.
-        title (str): Bold contextual header.
-        description (str): Helper text directing the user on how to resolve the state.
-        action_label (str, optional): Call to action button text.
-        action_callback (callable, optional): Execution logic bound to the button.
-    """
-    st.markdown(
-        f"""
-        <div style="text-align:center; padding: 3rem 1rem;
-                    background: #f8fafc; border-radius: 12px;
-                    border: 2px dashed #cbd5e1; margin: 1rem 0;">
-            <div style="font-size: 2rem; color: #64748b; margin-bottom: 0.5rem;">
-                {icon_text}
-            </div>
-            <div style="font-size: 1.1rem; font-weight: 600; color: #1e3a5f;
-                        margin-bottom: 0.5rem;">
-                {title}
-            </div>
-            <div style="font-size: 0.9rem; color: #64748b;">
-                {description}
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    if action_label and action_callback:
-        col1, col2, col3 = st.columns([1, 1, 1])
-        with col2:
-            if st.button(action_label, use_container_width=True, key=f"empty_action_{title}"):
-                action_callback()
+def empty_state(title: str, description: str):
+    """Zone encore vide : constat, puis action attendue de l'utilisateur."""
+    st.html(f'<div class="empty-state"><div class="empty-title">{title}</div>'
+            f'<div class="empty-text">{description}</div></div>')
 
 
 def mode_selector(session_key: str = "current_view_mode",
                   available_modes: Optional[list] = None,
-                  label: str = "Mode d'interference") -> str:
+                  label: str = "Régime") -> str:
     """
     Renders a unified radio selector to toggle between CCI and CCI+ACI evaluations.
 
@@ -143,7 +83,7 @@ def mode_selector(session_key: str = "current_view_mode",
 
 def solver_selector(available_solvers: list,
                      session_key: str = "current_view_solver",
-                     label: str = "Solveur",
+                     label: str = "Méthode",
                      default: str = "BD-CeNN") -> str:
     """
     Renders a standardized solver selection dropdown, prioritizing the BD-CeNN solver.
@@ -176,74 +116,21 @@ def solver_selector(available_solvers: list,
     return solver
 
 
-def divider_with_label(label: str):
-    """
-    Draws a styled horizontal line with a centered uppercase label.
-
-    Args:
-        label (str): Label content.
-    """
-    st.markdown(
-        f"""
-        <div style="display: flex; align-items: center; margin: 1.5rem 0;">
-            <div style="flex: 1; height: 1px; background: #e2e8f0;"></div>
-            <div style="padding: 0 1rem; color: #64748b; font-size: 0.85rem;
-                        text-transform: uppercase; letter-spacing: 0.05em;
-                        font-weight: 600;">
-                {label}
-            </div>
-            <div style="flex: 1; height: 1px; background: #e2e8f0;"></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def stat_pill(label: str, value: str, color: str = COLORS["accent"]):
-    """
-    Returns an HTML string representing a compact, pill-shaped status badge.
-
-    Args:
-        label (str): KPI name.
-        value (str): KPI value.
-        color (str): Hex color value for text and border blending.
-    """
-    return (
-        f'<span style="display:inline-block; padding: 0.3rem 0.8rem; '
-        f'border-radius: 20px; background: {color}20; color: {color}; '
-        f'font-size: 0.85rem; font-weight: 600; margin: 0.2rem;">'
-        f'{label}: <strong>{value}</strong></span>'
-    )
-
-
 def render_error_box(error_type: str, message: str, traceback_text: Optional[str] = None):
     """
     Renders a styled error block with an optional traceback details drop-down.
     """
     st.error(f"**{error_type}** : {message}")
     if traceback_text:
-        with st.expander("Traceback complet"):
+        with st.expander("Détails techniques"):
             st.code(traceback_text, language="python")
 
 
-def render_scenario_summary(topology, show_expand: bool = True):
-    """
-    Renders a horizontal row of compact status pills describing the active topology.
-    """
-    if topology is None:
-        return
-
-    cols = st.columns([1, 1, 1, 1, 1])
-    cols[0].markdown(stat_pill("Scenario", str(topology.scenario_name or "CUSTOM")),
-                     unsafe_allow_html=True)
-    cols[1].markdown(stat_pill("N", str(topology.N), COLORS["primary"]),
-                     unsafe_allow_html=True)
-    cols[2].markdown(stat_pill("K", str(topology.K), COLORS["primary"]),
-                     unsafe_allow_html=True)
-    cols[3].markdown(stat_pill("Seed", str(topology.seed), COLORS["info"]),
-                     unsafe_allow_html=True)
-    cols[4].markdown(stat_pill("Aretes", str(topology.n_edges), COLORS["accent"]),
-                     unsafe_allow_html=True)
+def render_network_summary(topology):
+    """Caractéristiques du réseau généré, sur une ligne."""
+    if topology is not None:
+        st.caption(f"{topology.N} cellules, {topology.n_edges} liens d'interférence, "
+                   f"densité {format_number(topology.density, 2)}.")
 
 
 def topology_fingerprint(topology) -> str:

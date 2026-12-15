@@ -20,13 +20,13 @@ def _load_registry() -> Dict[str, dict]:
             return json.load(f)
     # Fallback hardcoded registry
     return {
-        "S1": {"N": 8, "K": 3, "area": 100, "threshold": 30, "description": "Small visual graph"},
-        "S2": {"N": 30, "K": 4, "area": 150, "threshold": 35, "description": "Medium standard network"},
-        "S3": {"N": 50, "K": 6, "area": 200, "threshold": 60, "description": "Dense congested network"},
-        "S4": {"N": 50, "K": 2, "area": 200, "threshold": 40, "description": "Severely constrained spectrum"},
-        "S5": {"N": 100, "K": 8, "area": 300, "threshold": 50, "description": "Large scalability testbed"},
-        "S6": {"N": 50, "K": 4, "area": 200, "threshold": 35, "description": "Noise-robustness evaluation"},
-        "S7": {"N": 45, "K": 5, "area": 200, "threshold": 30, "description": "Dynamic topology testbed"},
+        "S1": {"N": 8, "K": 3, "area": 100, "threshold": 30, "description": "petit réseau, vérifiable à la main"},
+        "S2": {"N": 30, "K": 4, "area": 150, "threshold": 35, "description": "réseau moyen, charge modérée"},
+        "S3": {"N": 50, "K": 6, "area": 200, "threshold": 60, "description": "réseau dense et congestionné"},
+        "S4": {"N": 50, "K": 2, "area": 200, "threshold": 40, "description": "spectre très limité, conflits inévitables"},
+        "S5": {"N": 100, "K": 8, "area": 300, "threshold": 50, "description": "grand réseau, passage à l'échelle"},
+        "S6": {"N": 50, "K": 4, "area": 200, "threshold": 35, "description": "réseau soumis au bruit"},
+        "S7": {"N": 45, "K": 5, "area": 200, "threshold": 30, "description": "réseau dynamique"},
     }
 
 

@@ -23,34 +23,31 @@ from dashboard.log_capture import ThreadSafeLogBuffer, capture_stdout
 EXPERIMENTS_METADATA = {
     "E1": {
         "code": "E1",
-        "title": "Verification visuelle",
+        "title": "Vérification visuelle et référence exacte",
         "description": (
-            "Genere les graphes colories pour chaque methode sur le scenario S1 "
-            "(petit reseau N=8, K=3). Produit les tables de correspondance "
-            "cellule -> canal et les metriques par methode. Calcule aussi "
-            "l'optimum exact des 30 topologies S1 par enumeration et l'ecart "
-            "de chaque methode a cet optimum. Sortie separee co-canal et adjacent."
+            "Colorie le graphe d'une topologie du scénario S1 (N = 8, K = 3) pour chaque "
+            "méthode. Calcule aussi l'optimum exact des 30 topologies par énumération et "
+            "l'écart de chaque méthode à cet optimum."
         ),
         "scenario": "S1",
-        "seeds_used": "1 pour les figures, 30 pour la reference exacte",
-        "estimated_time": "< 1 minute",
-        "outputs_dir": "results/figures/E1/ et results/csv/E1/",
+        "seeds_used": "1 pour les figures, 30 pour la référence exacte",
+        "estimated_time": "moins d'1 min",
+        "outputs_dir": "`results/figures/E1/` et `results/csv/E1/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E2": {
         "code": "E2",
-        "title": "Comparaison globale (campagne factorielle)",
+        "title": "Comparaison globale",
         "description": (
-            "Etudie l'impact de N (30, 50), K (4, 6) et densite (Faible, Moyenne, "
-            "Forte) sur les 4 methodes. Utilise 30 topologies (seeds 1 a 30) par "
-            "configuration. Produit 4 figures condensees par mode (cout, conflits, "
-            "canaux, temps)."
+            'Compare les quatre méthodes en croisant N (30, 50), K (4, 6) et trois '
+            'densités. Produit les figures du coût, des conflits, des canaux utilisés et du '
+            'temps.'
         ),
         "scenario": "S2 et S3",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "5-10 minutes",
-        "outputs_dir": "results/figures/E2/ et results/csv/E2/",
+        "seeds_used": "1 à 30",
+        "estimated_time": "5 à 10 min",
+        "outputs_dir": "`results/figures/E2/` et `results/csv/E2/`",
         "supports_cci": True,
         "supports_aci": True,
     },
@@ -58,61 +55,54 @@ EXPERIMENTS_METADATA = {
         "code": "E3",
         "title": "Impact du nombre de canaux K",
         "description": (
-            "Mesure l'evolution du cout et des conflits pour K variant dans "
-            "{2, 3, 4, 6, 8}. Utilise le scenario S4 (N=50) avec 30 topologies "
-            "par valeur de K. Sortie moyenne + ecart-type."
+            'Mesure le coût et les conflits pour K = 2, 3, 4, 6 et 8, avec N = 50.'
         ),
-        "scenario": "S4 (N=50)",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "5-10 minutes",
-        "outputs_dir": "results/figures/E3/ et results/csv/E3/",
+        "scenario": "S4",
+        "seeds_used": "1 à 30",
+        "estimated_time": "5 à 10 min",
+        "outputs_dir": "`results/figures/E3/` et `results/csv/E3/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E4": {
         "code": "E4",
-        "title": "Impact de la densite",
+        "title": "Impact de la densité",
         "description": (
-            "Fait varier le threshold (30, 50, 70) sur le scenario S3 (N=50, K=6) "
-            "pour tester trois niveaux de densite (Faible, Moyenne, Forte). "
-            "30 seeds par niveau."
+            'Fait varier le seuil de portée (30, 50, 70) pour N = 50 et K = 6, soit trois '
+            'niveaux de densité.'
         ),
-        "scenario": "S3 (N=50, K=6)",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "5-8 minutes",
-        "outputs_dir": "results/figures/E4/ et results/csv/E4/",
+        "scenario": "S3",
+        "seeds_used": "1 à 30",
+        "estimated_time": "5 à 8 min",
+        "outputs_dir": "`results/figures/E4/` et `results/csv/E4/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E5": {
         "code": "E5",
-        "title": "Dynamique de convergence BD-CeNN (Forward Fill)",
+        "title": "Convergence du BD-CeNN",
         "description": (
-            "Analyse la trajectoire interne de minimisation d'energie J(x) du "
-            "solveur BD-CeNN au fil des sweeps sur S2 (N=30, K=4) et "
-            "S3 (N=50, K=6). Utilise l'agregation Forward Fill pour eviter le "
-            "biais des instances lentes. Calcule courbe moyenne, ecart-type, et "
-            "histogramme des sweeps moyens."
+            'Suit le coût J(x) au fil des sweeps sur S2 et S3. Calcule la courbe moyenne, '
+            "l'écart-type et l'histogramme des sweeps."
         ),
         "scenario": "S2 et S3",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "3-6 minutes",
-        "outputs_dir": "results/figures/E5/ et results/csv/E5/",
+        "seeds_used": "1 à 30",
+        "estimated_time": "3 à 6 min",
+        "outputs_dir": "`results/figures/E5/` et `results/csv/E5/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E6": {
         "code": "E6",
-        "title": "Scalabilite (temps, cout, sweeps vs N)",
+        "title": "Passage à l'échelle",
         "description": (
-            "Etudie N dans {8, 30, 50, 100, 200} avec K=8 fixe. Genere les "
-            "topologies a la volee (area=300, threshold=50). 30 seeds par N. "
-            "Attention : N=200 est le plus lourd."
+            'Fait varier N (8, 30, 50, 100, 200) avec K = 8 et mesure le temps, le coût et '
+            "les sweeps. N = 200 occupe l'essentiel de la durée."
         ),
-        "scenario": "Genere en interne",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "15-30 minutes (N=200 dominant)",
-        "outputs_dir": "results/figures/E6/ et results/csv/E6/",
+        "scenario": "topologies générées pour l'expérience",
+        "seeds_used": "1 à 30",
+        "estimated_time": "15 à 30 min",
+        "outputs_dir": "`results/figures/E6/` et `results/csv/E6/`",
         "supports_cci": True,
         "supports_aci": True,
     },
@@ -120,62 +110,57 @@ EXPERIMENTS_METADATA = {
         "code": "E7",
         "title": "Robustesse au bruit",
         "description": (
-            "Perturbe la matrice W du scenario S6 (N=50, K=4) avec 3 niveaux "
-            "de bruit (5%, 10%, 20%). Compare la solution BD-CeNN sur W_propre "
-            "vs W_bruitee. Mesure cout relatif et taux de reaffectation."
+            'Bruite la matrice W à 5, 10 et 20 % pour N = 50 et K = 4, puis mesure le coût '
+            'et les réaffectations. Un témoin sans bruit, avec une autre graine '
+            'algorithmique, donne la variabilité propre au solveur.'
         ),
-        "scenario": "S6 (N=50, K=4)",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "8-12 minutes",
-        "outputs_dir": "results/figures/E7/ et results/csv/E7/",
+        "scenario": "S6",
+        "seeds_used": "1 à 30",
+        "estimated_time": "8 à 12 min",
+        "outputs_dir": "`results/figures/E7/` et `results/csv/E7/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E8": {
         "code": "E8",
-        "title": "Reseau dynamique (Warm Start vs Cold Start)",
+        "title": "Réseau dynamique",
         "description": (
-            "Perturbe le scenario S7 (N=45, K=5) avec 3 niveaux de modification "
-            "(5%, 10%, 20%). Compare warm start (a partir de la solution avant "
-            "perturbation) vs cold start (aleatoire). Mesure temps, cout, "
-            "reaffectations."
+            'Modifie 5, 10 et 20 % du réseau pour N = 45 et K = 5. Compare la reprise '
+            "depuis l'allocation précédente (warm start) au départ aléatoire (cold start)."
         ),
-        "scenario": "S7 (N=45, K=5)",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "10-15 minutes",
-        "outputs_dir": "results/figures/E8/ et results/csv/E8/",
+        "scenario": "S7",
+        "seeds_used": "1 à 30",
+        "estimated_time": "10 à 15 min",
+        "outputs_dir": "`results/figures/E8/` et `results/csv/E8/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E9": {
         "code": "E9",
-        "title": "Minima locaux (effet des redemarrages)",
+        "title": "Minima locaux et restarts",
         "description": (
-            "Compare BD-CeNN avec {1, 5, 10, 20} redemarrages face a Greedy avec "
-            "{1, 5, 10, 20} ordres de parcours differents. Utilise S3 (N=50, K=6). "
-            "Illustre l'importance du multistart."
+            "Compare le BD-CeNN avec 1, 5, 10 et 20 restarts à Greedy avec autant d'ordres "
+            'de visite, pour N = 50 et K = 6.'
         ),
-        "scenario": "S3 (N=50, K=6)",
-        "seeds_used": "30 seeds fixes (1 a 30)",
-        "estimated_time": "12-20 minutes",
-        "outputs_dir": "results/figures/E9/ et results/csv/E9/",
+        "scenario": "S3",
+        "seeds_used": "1 à 30",
+        "estimated_time": "12 à 20 min",
+        "outputs_dir": "`results/figures/E9/` et `results/csv/E9/`",
         "supports_cci": True,
         "supports_aci": True,
     },
     "E10": {
         "code": "E10",
-        "title": "Audit LLM sur 20 cas representatifs",
+        "title": "Audit du LLM sur 20 cas",
         "description": (
-            "Applique le pipeline LLM sur 20 cas types (couvrant S1-S7, bruit, "
-            "dynamique, minima). Genere des PDF individuels avec badge de "
-            "certification et un CSV recapitulatif. Utilise uniquement le modele "
-            "choisi dans la barre laterale, gele jusqu'a la fin de la campagne, "
-            "et necessite la cle API de son fournisseur. Duree variable selon la latence LLM."
+            'Fait rédiger un rapport par le LLM sur 20 cas tirés de S1 à S7, puis contrôle '
+            'chaque chiffre et chaque comparaison. Produit un PDF par cas et un CSV de '
+            'synthèse. Le modèle choisi reste gelé pendant la campagne.'
         ),
-        "scenario": "20 cas mixtes",
-        "seeds_used": "Varie selon le cas",
-        "estimated_time": "20-40 minutes (depend du LLM)",
-        "outputs_dir": "results/csv/E10/ et results/llm_reports/",
+        "scenario": "20 cas, de S1 à S7",
+        "seeds_used": "propres à chaque cas",
+        "estimated_time": "20 à 40 min",
+        "outputs_dir": "`results/csv/E10/` et `results/llm_reports/`",
         "supports_cci": True,
         "supports_aci": True,
     },
@@ -218,7 +203,7 @@ def _load_experiments_module():
     if not Path(config.SCENARIOS_FILE).exists():
         raise RuntimeError(
             f"Fichier {config.SCENARIOS_FILE.name} introuvable. "
-            f"Regenerez les topologies via le bouton de la sidebar."
+            f"Régénérez les topologies depuis la barre latérale."
         )
 
     try:
