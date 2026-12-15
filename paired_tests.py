@@ -306,6 +306,9 @@ def main():
             cost = frame[frame["metric"] == "cost"]
             print(f"[INFO] {experiment}/{mode} coût : "
                   + ", ".join(f"{k} = {v}" for k, v in cost["verdict"].value_counts().items()))
+    # Synthèse des verdicts : CSV bruts recalculés avant écriture
+    import synthesis_tables
+    synthesis_tables.generate(["STATS"])
 
 
 if __name__ == "__main__":

@@ -4618,6 +4618,11 @@ def validate_experiment(experiment_id: str, modes: list = None):
 
         total_anomalies += len(anomalies)
 
+    # Tables de synthèse du mémoire : seulement après un audit sans anomalie des deux régimes
+    if total_anomalies == 0 and {"cochannel", "adjacent"} <= set(modes):
+        import synthesis_tables
+        synthesis_tables.generate([experiment_id])
+
     return total_anomalies
 # ============================================================================
 # 6. POINT D'ENTREE AUTONOME
